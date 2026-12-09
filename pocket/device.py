@@ -15,7 +15,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops
 
-from pocket import SIZE
+from pocket import SIZE, ask
 from pocket.frame import Frame
 
 EVENT = struct.Struct("llHHi")  # struct input_event
@@ -114,7 +114,7 @@ def open_keyboards():
 def main():
     screen = Screen(os.environ.get("POCKET_FB", "/dev/fb0"))
     fds = open_keyboards()
-    keyboard, frame = Keyboard(), Frame()
+    keyboard, frame = Keyboard(), Frame(on_text=ask.send)
     while True:
         screen.show(frame.image())
         for fd in select.select(fds, [], [], 0.1)[0]:
