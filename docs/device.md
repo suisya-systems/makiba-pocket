@@ -43,7 +43,7 @@ then `sudo systemctl daemon-reload` and `sudo systemctl enable --now makiba-pock
 
 ## What this does not cover
 
-- Only a failure to start. A version that starts and later crashes is started again until a fix lands. One that freezes stays until the device is restarted.
+- Only a failure to start. A version that starts and later crashes is started again until a fix lands. One that freezes after it has started stays until the device is restarted.
 - Whether the screen really shows and the keys really arrive.
 - `boot.py` does not update itself, so that no commit can break it. After a change to it, read the change, run the `git ... show` line above again and restart the service.
 - A damaged `pocket.git` (a worn card, a power cut) may need cloning again.

@@ -200,7 +200,10 @@ class Boot:
             self.accept()
             self.ask_to_leave()
         if code is None:
-            if not (self.trial and time.monotonic() > self.deadline):
+            # A trial has only so long to be ready. Any other start that hangs is
+            # ended once something newer waits: it would never see that it is asked.
+            late = not self.ready.exists() and time.monotonic() > self.deadline
+            if not (late and (self.trial or self.update.exists())):
                 return 0
             self.child.kill()
             self.child.wait()
