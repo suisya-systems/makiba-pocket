@@ -201,7 +201,7 @@ class Frame:
         names = self.names()
         keys = [("Tab", "おねがい")]
         if names:
-            keys = [("← →", "えらぶ"), ("Enter", "ひらく"), *keys]
+            keys = [("Fn+← →", "えらぶ"), ("Enter", "ひらく"), *keys]
         page = Page("まきばポケット", keys)
         page.icon((288, 137), SHEEP, 34)
         if not names:

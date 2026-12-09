@@ -52,4 +52,34 @@ then `sudo systemctl daemon-reload` and `sudo systemctl enable --now makiba-pock
 
 - The 320x170 screen is `/dev/fb0`, of 16 (RGB565) or 32 bits a pixel. Another framebuffer is named with `POCKET_FB=/dev/fb1`.
 - The keyboard is an evdev device that sends the US key codes, with Tab, Esc and the arrows among them.
-- Nothing else draws on the screen: a launcher or a console that came with the device has to be stopped.
+- Nothing else draws on the screen: a launcher or a console that came with the device has to be stopped (next section).
+- The screen is drawn through an mmap of the framebuffer, because on this panel a `pwrite` to `/dev/fb0` shows nothing. Check that the home screen appears.
+- Keys: the arrows arrive as the arrow keys only while **Fn** is held (the internal keyboard is `/dev/input/cardputer-zero-internal`). The home screen says `Fn+← →`. Devices that error on read (the HDMI input, a Bluetooth keyboard that went away) are dropped; check that typing still works after a keyboard disconnects.
+- The backlight: at start the frame writes `max_brightness` to `/sys/class/backlight/backlight/brightness` (the group `video` may write it). Without that file, or without the right to write it, it goes on. Check that the screen is lit after the launcher has been stopped. `POCKET_BACKLIGHT` names another file.
+
+## The launcher
+
+The launcher (the user service `APPLaunch`) owns the screen and the keys, and sets the brightness to 0 when idle. To run the frame by hand or as a service, stop it, as the user who runs it on the device:
+
+```
+systemctl --user stop APPLaunch
+```
+
+To keep it from starting at boot:
+
+```
+systemctl --user disable APPLaunch
+```
+
+and `systemctl --user enable --now APPLaunch` brings it back.
+
+Instead, the frame may start from the launcher: write `/usr/share/APPLaunch/applications/makiba-pocket.desktop`
+
+```
+[Desktop Entry]
+Name=makiba-pocket
+Exec=/usr/bin/python3 /usr/local/lib/makiba-pocket/boot.py /home/pocket/pocket.git /home/pocket/versions
+Icon=<path of an icon image>
+```
+
+**Unverified:** whether the launcher hands the screen and the keys over to an app it starts, and whether it takes them back when the app ends. Check it on the device: start the entry from the launcher and see whether the home screen shows and keys arrive. If not, use the commands above.
