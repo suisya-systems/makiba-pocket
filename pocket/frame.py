@@ -201,10 +201,10 @@ class Frame:
         names = self.names()
         keys = [("Tab", "おねがい")]
         if names:
-            keys = [("← →", "えらぶ"), ("Enter", "ひらく"), *keys]
+            keys = [("Fn ←→", "えらぶ"), ("Enter", "ひらく"), *keys]
         page = Page("まきばポケット", keys)
-        page.icon((288, 137), SHEEP, 34)
-        if not names:
+        if not names:  # with the apps' hints the line runs to the right end: no sheep there
+            page.icon((288, 137), SHEEP, 34)
             page.card((40, 48, 280, 118))
             page.text((160, 58), "アプリはまだありません", 18, "leaf", True, "center")
             page.text((160, 88), "Tab でおねがいできます", 14, "shade", align="center")
