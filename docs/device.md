@@ -39,6 +39,7 @@ then `sudo systemctl daemon-reload` and `sudo systemctl enable --now makiba-pock
 - Every 30 seconds `boot.py` fetches `main` into the bare clone, fast-forward only. A rewritten `main` is refused: to take one, clone again.
 - A new version is unpacked beside the running one. It takes over when the home screen is shown and the text field is closed, and the home screen says so.
 - It has 60 seconds to start: every app is loaded and shows an image, and the screen and keys are served once. If not, the device goes back to the last version that started, says so, and does not try that commit again. The next commit on `main` is tried. To try the same one again, delete `/home/pocket/versions/bad` and restart the service.
+- When the frame ends with status 0 and no new version waits (the person held Esc on the home screen), `boot.py` ends with status 0 too, so that the launcher can take the screen back. Any other end is a crash, and the frame is started again.
 - Without a network, the device starts what it has.
 
 ## What this does not cover
