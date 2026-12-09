@@ -68,6 +68,10 @@ def face(path):
     return _face(path, stamp)
 
 
+class Trouble(str):
+    """An answer of on_text that is bad news: it is shown as such."""
+
+
 class Frame:
     def __init__(self, apps=APPS, on_text=None):
         """on_text(text, app_name or None) takes a line typed in the text field
@@ -126,7 +130,8 @@ class Frame:
             self._say("まだ送り先がありません", trouble=True)
             return
         try:
-            self._say(self.on_text(text, self.name) or "")
+            answer = self.on_text(text, self.name) or ""
+            self._say(answer, isinstance(answer, Trouble))
         except Exception:
             traceback.print_exc()
             self._say("送れませんでした", trouble=True)
