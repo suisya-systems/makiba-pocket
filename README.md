@@ -9,7 +9,7 @@ A pocket computer that grows its own apps. It runs on the M5Stack [CardputerZero
 The frame is built: a home screen that starts the apps in `apps/`. It has been tried on a PC only, not yet on the device.
 
 - [docs/apps.md](docs/apps.md): how an app is written and tried on a PC.
-- [docs/device.md](docs/device.md): how the device starts the frame.
+- [docs/device.md](docs/device.md): how the device starts the frame, takes new versions and falls back.
 - [docs/ask.md](docs/ask.md): how a wish goes from the device to your PC.
 
 ## Rules of this repository

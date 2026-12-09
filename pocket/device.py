@@ -17,6 +17,7 @@ from PIL import Image, ImageChops
 
 from pocket import SIZE, ask
 from pocket.frame import Frame
+from pocket.session import serve
 
 EVENT = struct.Struct("llHHi")  # struct input_event
 EV_KEY = 1
@@ -115,11 +116,12 @@ def main():
     screen = Screen(os.environ.get("POCKET_FB", "/dev/fb0"))
     fds = open_keyboards()
     keyboard, frame = Keyboard(), Frame(on_text=ask.send)
-    while True:
-        screen.show(frame.image())
-        for fd in select.select(fds, [], [], 0.1)[0]:
-            for key in keyboard.feed(os.read(fd, EVENT.size * 64)):
-                frame.key(key)
+
+    def read_keys():
+        ready = select.select(fds, [], [], 0.1)[0]
+        return [key for fd in ready for key in keyboard.feed(os.read(fd, EVENT.size * 64))]
+
+    serve(frame, screen.show, read_keys, os.environ)
 
 
 if __name__ == "__main__":

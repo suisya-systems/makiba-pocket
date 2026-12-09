@@ -88,6 +88,20 @@ class Frame:
     def names(self):
         return sorted(p.parent.name for p in self.apps.glob("*/app.py"))
 
+    def broken(self):
+        """The names of the apps that do not start."""
+        before, broken = (self.name, self.app), []
+        for name in self.names():
+            try:
+                self.name = name
+                self.app = self._load()
+                self._app_image()
+            except (Exception, SystemExit):
+                traceback.print_exc()
+                broken.append(name)
+        self.name, self.app = before
+        return broken
+
     def key(self, key):
         self._say("")
         if self.field is not None:
