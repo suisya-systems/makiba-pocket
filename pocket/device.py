@@ -73,7 +73,8 @@ class Keyboard:
                 if value == 0:
                     self.esc_since = None  # released
                 elif value == 1:
-                    self.esc_since = self.clock() if self.home() else None
+                    # Keys earlier in this batch may have changed what home() sees.
+                    self.esc_since = self.clock() if not keys and self.home() else None
                 # a repeat (2) changes nothing: a hold that began in an app is no hold
             elif value == 1:
                 self.esc_since = None  # any other press ends the hold
