@@ -34,3 +34,23 @@ def test_losing_an_idle_keyboard_keeps_shift_held_on_another():
     assert device.read_keys_from(fds, keyboard) == ["A"]
     os.close(shift_r)
     os.close(shift_w)
+
+
+def test_the_home_hint_line_fits_the_panel_and_has_no_sheep_under_it(monkeypatch):
+    from pocket import frame as frame_module, look
+
+    ends, icons = [], []
+    real = look.Page.hints
+
+    def hints(self, keys, *rest):
+        end = real(self, keys, *rest)
+        ends.append((len(keys), 10 + end))
+        return end
+
+    monkeypatch.setattr(look.Page, "hints", hints)
+    monkeypatch.setattr(look.Page, "icon", lambda self, *a, **k: icons.append(a))
+    frame = frame_module.Frame()
+    assert frame.names()
+    frame._home_image()
+    assert max(end for n, end in ends if n == 3) <= 320 - 12
+    assert icons == []

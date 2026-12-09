@@ -130,6 +130,7 @@ class Page:
             x += width + 4
             draw.text((x, y + 13), does, color("ink"), font(13), "ls")
             x += round(font(13).getlength(does)) + 10
+        return x - 10
 
 
 def icon(shapes, size=64):

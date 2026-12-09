@@ -54,7 +54,7 @@ then `sudo systemctl daemon-reload` and `sudo systemctl enable --now makiba-pock
 - The keyboard is an evdev device that sends the US key codes, with Tab, Esc and the arrows among them.
 - Nothing else draws on the screen: a launcher or a console that came with the device has to be stopped (next section).
 - The screen is drawn through an mmap of the framebuffer, because on this panel a `pwrite` to `/dev/fb0` shows nothing. Check that the home screen appears.
-- Keys: the arrows arrive as the arrow keys only while **Fn** is held (the internal keyboard is `/dev/input/cardputer-zero-internal`). The home screen says `Fn+← →`. Devices that error on read (the HDMI input, a Bluetooth keyboard that went away) are dropped; check that typing still works after a keyboard disconnects.
+- Keys: the arrows arrive as the arrow keys only while **Fn** is held (the internal keyboard is `/dev/input/cardputer-zero-internal`). The home screen says `Fn ←→`. Devices that error on read (the HDMI input, a Bluetooth keyboard that went away) are dropped; check that typing still works after a keyboard disconnects.
 - The backlight: at start the frame writes `max_brightness` to `/sys/class/backlight/backlight/brightness` (the group `video` may write it). Without that file, or without the right to write it, it goes on. Check that the screen is lit after the launcher has been stopped. `POCKET_BACKLIGHT` names another file.
 
 ## The launcher
