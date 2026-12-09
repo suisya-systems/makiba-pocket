@@ -58,6 +58,7 @@ class Keyboard:
         screen with no text field open, which is where a hold of Esc may end it."""
         self.held = {}  # source of the events -> the shifts down on it
         self.clock, self.home = clock, home
+        self.sent = False  # whether this read has given a key yet, from any device
         self.esc_since = None  # when an Esc that was pressed on the home screen went down
 
     def leaving(self):
@@ -74,7 +75,7 @@ class Keyboard:
                     self.esc_since = None  # released
                 elif value == 1:
                     # Keys earlier in this batch may have changed what home() sees.
-                    self.esc_since = self.clock() if not keys and self.home() else None
+                    self.esc_since = self.clock() if not self.sent and self.home() else None
                 # a repeat (2) changes nothing: a hold that began in an app is no hold
             elif value == 1:
                 self.esc_since = None  # any other press ends the hold
@@ -85,6 +86,7 @@ class Keyboard:
                 key = (self.shifted if any(self.held.values()) else self.plain).get(code)
                 if key:
                     keys.append(key)
+                    self.sent = True
         return keys
 
 
@@ -177,6 +179,7 @@ def read_keys_from(fds, keyboard, timeout=0.1):
             except (OSError, ValueError):
                 _drop(fds, fd, keyboard)
     keys = []
+    keyboard.sent = False
     for fd in ready:
         try:
             data = os.read(fd, EVENT.size * 64)
