@@ -52,6 +52,8 @@ class Boot:
         self.reverted = False
         self.refused = None  # as VERSIONS/bad, should it not be writable
         self.stopping = False
+        self.fetching = None  # a git fetch that is going on
+        self.fetch_at = self.fetch_end = 0  # when the next one is due, and this one too slow
 
     def git(self, *args, **options):
         return subprocess.run(
@@ -63,15 +65,43 @@ class Boot:
         )
 
     def fetch(self):
-        """Fast-forward only: a refspec with no "+" refuses a rewritten main."""
-        try:
-            # Only boot writes this clone: a lock that is here was left behind.
-            (self.repo / "refs/heads/main.lock").unlink(missing_ok=True)
-            code = self.git("fetch", "-q", "--no-tags", "origin", "main:main").returncode
-        except (OSError, subprocess.TimeoutExpired) as error:
-            code = error
+        """Start a fetch when one is due and look at it, never waiting for it: the
+        child is watched meanwhile. True when one has just ended.
+
+        Fast-forward only: a refspec with no "+" refuses a rewritten main.
+        """
+        now = time.monotonic()
+        if self.fetching is None:
+            if now < self.fetch_at:
+                return False
+            self.fetch_at, self.fetch_end = now + self.every, now + GIT_LIMIT
+            try:
+                # Only boot writes this clone: a lock that is here was left behind.
+                (self.repo / "refs/heads/main.lock").unlink(missing_ok=True)
+                self.fetching = subprocess.Popen(
+                    ["git", "--git-dir", str(self.repo), "fetch", "-q", "--no-tags", "origin", "main:main"],
+                    stdin=subprocess.DEVNULL,
+                    env=dict(os.environ, GIT_TERMINAL_PROMPT="0"),
+                    start_new_session=True,  # so that its helpers end with it
+                )
+            except OSError as error:
+                say(f"fetch failed ({error})")
+                return True
+        code = self.fetching.poll()
+        if code is None:
+            if now < self.fetch_end:
+                return False
+            self.end_fetch()
+            code = "too slow"
+        self.fetching = None
         if code:
             say(f"fetch failed ({code})")
+        return True
+
+    def end_fetch(self):
+        if self.fetching is not None and self.fetching.poll() is None:
+            os.killpg(self.fetching.pid, signal.SIGKILL)
+            self.fetching.wait()
 
     def commit(self, name):
         found = self.git("rev-parse", "-q", "--verify", f"{name}^{{commit}}", capture_output=True, text=True)
@@ -224,7 +254,7 @@ class Boot:
             sync_folder(self.versions.parent)
         for left in self.versions.glob(f"{PART}*"):
             shutil.rmtree(left, ignore_errors=True)
-        start_at = fetch_at = 0
+        start_at = 0
         try:
             while not self.stopping:
                 now = time.monotonic()
@@ -236,13 +266,11 @@ class Boot:
                     if self.child is None:
                         start_at = time.monotonic() + wait
                         continue
-                if time.monotonic() >= fetch_at:
-                    self.fetch()
-                    fetch_at = time.monotonic() + self.every
-                    if self.child is not None and not self.trial:
-                        self.ask_to_leave()
+                if self.fetch() and self.child is not None and not self.trial:
+                    self.ask_to_leave()
                 time.sleep(0.1)
         finally:
+            self.end_fetch()
             if self.child is not None:
                 self.child.kill()
                 self.child.wait()

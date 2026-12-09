@@ -1,5 +1,8 @@
-"""A version that hangs while starting, outside a trial, must not keep a fix out."""
-from test_boot import ROOT, wait, world  # noqa: F401  (world is a fixture)
+"""Starts that hang outside a trial, and fetches that hang."""
+import os
+import shutil
+
+from test_boot import REVERTED, ROOT, up, wait, world  # noqa: F401  (world is a fixture)
 
 HANG = "import time\ntime.sleep(10000)\n"
 
@@ -37,3 +40,37 @@ def test_a_good_version_that_now_hangs_is_replaced_by_a_new_one(world):  # noqa:
     fixed = world.commit("v3", {"pocket/frame.py": frame()})
     world.runs("v3")
     world.good(fixed)
+
+
+def test_a_fetch_that_stalls_does_not_hold_up_the_fallback(world):  # noqa: F811
+    up(world)
+    world.stop()
+    broken = world.commit("v2", {"pocket/frame.py": HANG})
+    world.git("fetch", "-q", str(world.hub), "main:main", cwd=world.clone)
+    tools = world.tmp / "tools"
+    tools.mkdir()
+    stalled = world.shared / "stalled"
+    (tools / "git").write_text(
+        f'#!/bin/sh\n[ "$3" = fetch ] && {{ echo $$ > "{stalled}"; exec sleep 10000; }}\n'
+        f'exec "{shutil.which("git")}" "$@"\n'
+    )
+    (tools / "git").chmod(0o755)
+    path = world.env["PATH"]
+    world.env["PATH"] = f"{tools}{os.pathsep}{path}"
+    world.start(limit=3)
+    assert world.runs("v1", 2) == REVERTED
+    assert world.record("bad") == broken
+    # The fetch was still going when the fallback came.
+    pid = int(stalled.read_text())
+    os.kill(pid, 0)
+    # Stopping boot ends it.
+    world.stop()
+    wait(lambda: not running(pid), "the stalled fetch is ended")
+
+
+def running(pid):
+    try:
+        with open(f"/proc/{pid}/stat") as file:
+            return file.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except FileNotFoundError:
+        return False
