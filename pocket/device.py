@@ -63,6 +63,7 @@ class Keyboard:
         self.sent = False  # whether this read has given a key yet, from any device
         self.esc_since = None  # when an Esc that was pressed on the home screen went down
         self.light = light
+        self.waking = set()  # (source, code) of the key that woke the screen, until it is released
         self.asleep = False  # F12 puts the screen to sleep; the next key press wakes it
 
     def leaving(self):
@@ -77,10 +78,17 @@ class Keyboard:
             if code in SHIFTS:
                 down = self.held.setdefault(source, set())
                 (down.add if value else down.discard)(code)
+            if (source, code) in self.waking:
+                # The key that woke the screen, still held: none of it reaches the frame.
+                if value == 0:
+                    self.waking.discard((source, code))
+                continue
             if self.asleep or code == KEY_SLEEP:
                 # Taken here, before the frame sees it, whatever the screen shows.
                 self.esc_since = None
                 if value == 1:
+                    if self.asleep:
+                        self.waking.add((source, code))
                     self.asleep = not self.asleep
                     self.light(not self.asleep)
                 continue
@@ -227,6 +235,7 @@ def read_keys_or_leave(fds, keyboard, timeout=0.1):
 
 def _drop(fds, fd, keyboard):
     keyboard.esc_since = None  # the Esc may have been on the lost device
+    keyboard.waking = {w for w in keyboard.waking if w[0] != fd}  # its release will not come
     keyboard.held.pop(fd, None)  # a Shift that was down on the lost device would stick
     if fd in fds:
         fds.remove(fd)

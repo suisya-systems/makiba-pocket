@@ -78,4 +78,52 @@ def test_esc_that_wakes_does_not_start_the_hold_that_ends_the_frame(rig):
     press(ESC)
     now[0] += 5
     press(ESC, 2)
-    assert not keyboard.leaving() and given == ["escape"]  # only the repeat, after the wake
+    assert not keyboard.leaving() and given == []  # the held waking key reaches nothing
+    press(ESC, 0)
+    press(ESC)  # a fresh press after the release is given again
+    assert given == ["escape"]
+
+
+def test_a_held_enter_that_wakes_does_not_submit_an_open_text_field(rig):
+    frame, keyboard, lights, given, press, now = rig
+    press(TAB)  # the text field
+    press(30)
+    press(48)
+    typed, notice = frame.field, frame.notice
+    assert typed == "ab"
+    press(F12)
+    press(ENTER)  # wakes
+    press(ENTER, 2)
+    press(ENTER, 2)
+    assert frame.field == typed and frame.notice == notice and given == ["tab", "a", "b"]
+    press(ENTER, 0)
+    press(ENTER)  # a new press is the person's again
+    assert given[-1] == "enter" and frame.field != typed
+
+
+def test_a_held_esc_that_wakes_does_not_leave_an_app(rig):
+    frame, keyboard, lights, given, press, now = rig
+    press(ENTER)
+    assert frame.name == "one"
+    press(F12)
+    press(ESC)  # wakes
+    now[0] += 5
+    press(ESC, 2)
+    press(ESC, 2)
+    assert frame.name == "one" and given == ["enter"]
+    press(ESC, 0)
+    press(ESC)
+    assert frame.name is None  # the next press does leave it
+
+
+def test_the_swallowed_repeats_are_per_source_and_key(rig):
+    keyboard = rig[1]
+
+    def event(code, value):
+        return device.EVENT.pack(0, 0, device.EV_KEY, code, value)
+
+    keyboard.asleep = True
+    assert keyboard.feed(event(ENTER, 1), "a") == []  # wakes on source a
+    assert keyboard.feed(event(ENTER, 2), "a") == []
+    assert keyboard.feed(event(ENTER, 2), "b") == ["enter"]  # the same code on another source
+    assert keyboard.feed(event(TAB, 2), "a") == ["tab"]  # another code on the same source
