@@ -154,5 +154,5 @@ def test_state_is_one_line_of_the_answer_of_state_py(host):
     result = host.run("state", b"ignored")
     assert result.returncode == 0
     assert result.stdout.count(b"\n") == 1 and result.stdout.endswith(b"\n")
-    assert json.loads(result.stdout) == {"waiting": 0, "landed": 0, "tasks": []}
+    assert json.loads(result.stdout) == {"waiting": 0, "landed": 0, "tasks": [], "asks": []}
     assert [c["args"] for c in host.calls()] == [["status", "--json"]]
