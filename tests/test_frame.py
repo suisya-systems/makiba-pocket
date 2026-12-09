@@ -1,3 +1,4 @@
+import os
 import struct
 import subprocess
 import sys
@@ -211,3 +212,60 @@ def test_device_keys():
         "a", "a", "A", "@", "a",
         " ", "tab", "escape", "enter", "backspace", "up", "down", "left", "right", "/", "z", "p",
     ]
+
+
+def test_screen_draws_into_the_mapped_bytes(tmp_path, monkeypatch):
+    import mmap
+
+    class Fixed(device.Screen):
+        def __init__(self):
+            self.bits, self.stride, self.shown = 16, 660, None
+            self.fd = os.open(tmp_path / "fb", os.O_RDWR | os.O_CREAT)
+            os.ftruncate(self.fd, self.stride * 170)
+            self.map = mmap.mmap(self.fd, self.stride * 170)
+
+    screen = Fixed()
+    screen.show(Image.new("RGB", (320, 170), (255, 0, 0)))
+    assert bytes(screen.map[0:4]) == struct.pack("<HH", 0xF800, 0xF800)
+    assert bytes(screen.map[640:660]) == bytes(20)  # padding is left alone
+    assert bytes(screen.map[169 * 660 : 169 * 660 + 640]) == struct.pack("<H", 0xF800) * 320
+
+
+def test_a_keyboard_that_fails_to_read_is_dropped():
+    good_r, good_w = os.pipe()
+    bad_r, bad_w = os.pipe()
+    os.close(bad_w)  # reads give end of file: the device is gone
+    fds = [bad_r, good_r]
+    os.write(good_w, device.EVENT.pack(0, 0, device.EV_KEY, 30, 1))
+    assert device.read_keys_from(fds, device.Keyboard()) == ["a"]
+    assert fds == [good_r]
+    os.write(good_w, device.EVENT.pack(0, 0, device.EV_KEY, 48, 1))
+    assert device.read_keys_from(fds, device.Keyboard()) == ["b"]
+    os.close(good_r)
+    os.close(good_w)
+
+
+def test_a_reading_error_drops_the_device(monkeypatch):
+    r, w = os.pipe()
+    os.write(w, b"x")
+
+    def read(fd, n):
+        raise OSError(19, "No such device")
+
+    monkeypatch.setattr(os, "read", read)
+    fds = [r]
+    assert device.read_keys_from(fds, device.Keyboard()) == []
+    assert fds == []
+    os.close(w)
+
+
+def test_backlight_is_set_when_writable_and_never_an_error(tmp_path):
+    (tmp_path / "max_brightness").write_text("255\n")
+    light = tmp_path / "brightness"
+    light.write_text("0\n")
+    assert device.set_backlight(str(light))
+    assert light.read_text() == "255\n"
+    assert not device.set_backlight(str(tmp_path / "missing" / "brightness"))
+    light.chmod(0o400)
+    if os.geteuid():
+        assert not device.set_backlight(str(light))
