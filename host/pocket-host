@@ -1,16 +1,17 @@
 #!/usr/bin/python3 -I
 """What the device's SSH key may do on the PC: `ask` and `state`, nothing else.
 
-sshd runs this as the forced command of that key. Install a COPY by hand and
-never run it from a checkout; docs/ask.md says how. It is one file that uses the
-standard library only, so that the copy is the whole program.
+sshd runs this as the forced command of that key. Install a COPY by hand, with
+state.py beside it, and never run it from a checkout; docs/ask.md says how. The
+two files use the standard library only, so that the copies are the whole
+program.
 """
-import json
 import os
 import shutil
 import subprocess
 import sys
 import unicodedata
+from importlib.util import module_from_spec, spec_from_file_location
 
 PREFIX = "pocket: "
 LIMIT = 500  # characters of the device's text
@@ -71,9 +72,21 @@ def ask():
 
 
 def state():
-    """What `state` reports: a dict, printed as one line of JSON. A reader skips
-    the keys it does not know. Only `version` for now; Issue #4 adds the rest."""
-    return {"version": 1}
+    """The answer is state.py's, whose copy lies beside this one. It is loaded by
+    its path, as -I keeps this folder off sys.path, and only for `state`."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state.py")
+    sys.dont_write_bytecode = True
+    try:
+        spec = spec_from_file_location("pocket_state", path)
+        module = module_from_spec(spec)
+        spec.loader.exec_module(module)
+    except Exception:
+        stop(NOT_TAKEN, "state.py could not be loaded")
+    # state.py runs `makiba` from PATH: let it find it as ask() does.
+    os.environ.update(makiba_env(os.environ))
+    local = os.path.expanduser("~/.local/bin")
+    os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", os.defpath), local])
+    sys.exit(module.main())
 
 
 def main():
@@ -81,7 +94,7 @@ def main():
     if command == "ask":
         ask()
     elif command == "state":
-        print(json.dumps(state()))
+        state()
     else:
         stop(REFUSED, "only ask and state are accepted")
 
