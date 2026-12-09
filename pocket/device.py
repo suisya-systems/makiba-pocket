@@ -154,7 +154,7 @@ def read_keys_from(fds, keyboard, timeout=0.1):
             try:
                 select.select([fd], [], [], 0)
             except (OSError, ValueError):
-                _drop(fds, fd)
+                _drop(fds, fd, keyboard)
     keys = []
     for fd in ready:
         try:
@@ -162,16 +162,17 @@ def read_keys_from(fds, keyboard, timeout=0.1):
         except BlockingIOError:
             continue
         except OSError:
-            _drop(fds, fd)
+            _drop(fds, fd, keyboard)
             continue
         if not data:  # end of file: the device is gone
-            _drop(fds, fd)
+            _drop(fds, fd, keyboard)
             continue
         keys += keyboard.feed(data)
     return keys
 
 
-def _drop(fds, fd):
+def _drop(fds, fd, keyboard):
+    keyboard.held.clear()  # a Shift that was down on the lost device would stick
     if fd in fds:
         fds.remove(fd)
     try:
