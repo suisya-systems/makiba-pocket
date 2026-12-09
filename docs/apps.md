@@ -32,7 +32,7 @@ In the home screen, up and down choose an app and Enter starts it.
 
 ## Taking what was typed
 
-`Frame(on_text=f)` calls `f(text, app)` when a line is sent; `app` is the running app's name, or `None` in the home screen. The string it returns is shown until the next key. It must return quickly too. Nothing is plugged in yet, and the frame then says that there is nowhere to send to.
+`Frame(on_text=f)` calls `f(text, app)` when a line is sent; `app` is the running app's name, or `None` in the home screen. The string it returns is shown until the next key. It should return quickly too. On the device it sends the line to your PC ([ask.md](ask.md)) and may wait for that. The PC back end plugs in nothing, and the frame then says that there is nowhere to send to.
 
 ## Trying an app on a PC
 
