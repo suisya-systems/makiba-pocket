@@ -90,6 +90,9 @@ class Page:
             if total <= width or size <= SMALLEST:
                 break
             size -= 1
+        if total > width:  # a cut number says so
+            _, (text,) = fit(text, size, True, width - gap - small.getlength(unit), 1)
+            total = big.getlength(text) + gap + small.getlength(unit)
         draw = ImageDraw.Draw(self.image)
         left, base = x - total / 2, y + round(size * 0.365)
         draw.text((left, base), text, color(fill), big, "ls")
@@ -135,7 +138,9 @@ def icon(shapes, size=64):
     image = Image.new("RGBA", (size * FINE, size * FINE))
     draw = ImageDraw.Draw(image)
     for kind, fill, *rest in shapes:
-        fill = ImageColor.getrgb(color(fill))
+        fill = color(fill)
+        if isinstance(fill, str):
+            fill = ImageColor.getrgb(fill)
         if kind == "text":
             text, x, y, height = rest
             face = font(round(height * scale), True)
@@ -177,7 +182,7 @@ def fit(text, size, bold, width, lines):
                         rows[-1], char = keep[:-1], keep[-1] + char
                     rows.append("")
                 rows[-1] += char
-        if len(rows) <= lines:
+        if len(rows) <= lines and all(face.getlength(row) <= width for row in rows):
             return size, rows
         if size <= SMALLEST:
             break
