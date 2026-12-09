@@ -83,6 +83,15 @@ sudo -u pocket -H ssh -F /home/pocket/.config/pocket/ssh_config pocket-pc id
 
 Then send one wish with the keys of the device, from the home screen and from an app.
 
+## What the ranch says of it
+
+The ranch (the app まきば) shows the last line sent, also after a restart, and one of two words:
+
+- `PCに届いた`: the PC acknowledged it, which pocket-host does only once `makiba send` has taken the line. It does not say that anyone has read it or that anything is built.
+- `届いた確認なし`: no acknowledgement came. The line may still have arrived, for example when the answer was too late.
+
+The device keeps that one line, as plain text, in `wish.json` in `~/.local/state/makiba-pocket` of the user `pocket` (or in `$POCKET_DATA`). If the device loses its power in the instant after Enter, or its storage fails, the ranch may show the line before it, with that line's own word, or none.
+
 ## When a wish does not go
 
-The screen says what happened, and `journalctl -u makiba-pocket` on the device has what `ssh` said. A wish that was not sent is not kept: type it again. The screen does not change while it is being sent, which can take up to 30 seconds. The text may hold at most 500 characters, `[<app>] ` included.
+The screen says what happened, and `journalctl -u makiba-pocket` on the device has what `ssh` said. A wish that was not sent is not sent again by itself: type it again. The screen does not change while it is being sent, which can take up to 30 seconds. The text may hold at most 500 characters, `[<app>] ` included.

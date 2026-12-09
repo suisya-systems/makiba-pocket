@@ -1,11 +1,12 @@
-"""The ranch: each worker of makiba is a sheep. It shows the answer of pocket.wait."""
+"""The ranch: each worker of makiba is a sheep. It shows the answer of pocket.wait,
+and the last line sent from the device (pocket.wish)."""
 import math
 import time
 from functools import lru_cache
 
 from PIL import Image, ImageColor, ImageDraw
 
-from pocket import COLORS, SIZE, Page, wait
+from pocket import COLORS, SIZE, Page, font, wait, wish
 
 NAME = "まきば"
 ICON = [
@@ -154,9 +155,28 @@ def scene(answer, age, since, party, now):
     }
 
 
-def draw(seen):
+def _asked(page, text, arrived):
+    """The last line in the sky, and whether the PC has said that it took it."""
+    word = "PCに届いた" if arrived else "届いた確認なし"
+    page.box((8, 38, 278, 58), "paper")
+    page.text((272, 40), word, 13, "leaf" if arrived else "shade", bold=True, align="right")
+    face = font(14)
+    room = 272 - round(font(13, True).getlength(word)) - 8 - 14
+    # Cut here: Page.text would first make a long line smaller than is legible.
+    if len(text) > 80 or face.getlength(text) > room:
+        text = text[:80]
+        while text and face.getlength(text + "…") > room:
+            text = text[:-1]
+        text += "…"
+    page.text((14, 39), text, 14, width=room)
+
+
+def draw(seen, asked=None):
+    """asked is what pocket.wish.read gave."""
     page = Page(NAME, keys=[("Esc", "もどる"), ("Tab", "おねがい")])
     page.image.paste(field(), (0, SKY))
+    if asked is not None:
+        _asked(page, *asked)  # under the sheep and the confetti
     if seen["counts"] is not None:
         work, waiting = seen["counts"]
         page.text((308, 9), f"はたらく {work}  よんでいる {waiting}", 15, "ink",
@@ -209,4 +229,4 @@ class App:
             self.words = words
             if age <= STALE and wait.landing(answer["landed"]):
                 self.party = now
-        return draw(scene(answer, age, self.since, self.party, now))
+        return draw(scene(answer, age, self.since, self.party, now), wish.read())
