@@ -23,6 +23,7 @@ WATCHDOG = 60
 
 STAND_IN = '''
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -55,6 +56,10 @@ def main():
         pressed = keys.read_text().split()
         keys.unlink()
         log(f"keys {version} {' '.join(pressed)}")
+        if "leave" in pressed:
+            sys.exit(0)  # as the frame does when the person holds Esc
+        if "crash" in pressed:
+            sys.exit(1)
         return pressed
 
     serve(frame, show, read_keys, os.environ)
@@ -347,6 +352,23 @@ def test_only_what_boot_made_is_removed(world):
     world.commit("v2")
     world.runs("v2")
     assert kept.is_dir() and (world.versions / "tmp-files" / "mine").exists()
+
+
+def test_a_frame_that_ends_on_the_persons_request_ends_boot_too(world):
+    up(world)
+    world.press("leave")
+    wait(lambda: world.boot.poll() is not None, "boot ends")
+    assert world.boot.returncode == 0
+    assert len(world.lines("start ")) == 1
+    assert world.record("bad") is None
+
+
+def test_a_frame_that_crashes_is_started_again(world):
+    up(world)
+    world.press("crash")
+    world.runs("v1", 2)
+    assert world.boot.poll() is None
+    assert len(world.lines("start v1 ")) == 2
 
 
 def test_stopping_boot_ends_the_version_and_blames_nobody(world):
