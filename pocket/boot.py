@@ -245,7 +245,14 @@ class Boot:
             self.reverted = True
             return 0
         say(f"{self.sha} ended ({code})")
-        return 0 if code == 0 and self.update.exists() else self.retry
+        if code == 0 and self.update.exists():
+            return 0  # it left to be replaced
+        if code == 0:
+            # It ended on the person's request (holding Esc on the home screen): boot
+            # ends too, so that the launcher takes the screen and the keys back.
+            say("ended on request, so boot ends")
+            self.stopping = True
+        return self.retry
 
     def run(self):
         new = not self.versions.exists()
