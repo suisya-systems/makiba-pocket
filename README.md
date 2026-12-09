@@ -6,7 +6,10 @@ A pocket computer that grows its own apps. It runs on the M5Stack [CardputerZero
 2. [makiba](https://github.com/suisya-systems/makiba), running on your own PC, builds it, tests it and lands it here.
 3. The device takes the new version by itself, and the app is on the home screen.
 
-Nothing is built yet.
+The frame is built: a home screen that starts the apps in `apps/`. It has been tried on a PC only, not yet on the device.
+
+- [docs/apps.md](docs/apps.md): how an app is written and tried on a PC.
+- [docs/device.md](docs/device.md): how the device starts the frame.
 
 ## Rules of this repository
 
