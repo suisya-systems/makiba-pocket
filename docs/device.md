@@ -73,13 +73,23 @@ systemctl --user disable APPLaunch
 
 and `systemctl --user enable --now APPLaunch` brings it back.
 
-Instead, the frame may start from the launcher: write `/usr/share/APPLaunch/applications/makiba-pocket.desktop`
+Instead, the frame may start from the launcher. The launcher skips an entry whose `Exec` holds shell characters (its journal says `unsafe Exec: Exec contains shell metacharacters`), repeats another entry's `Exec`, shadows a built-in app, or has an invalid `Icon`. So `Exec` is one absolute path of one executable file, with no arguments. Write the file `/usr/local/lib/makiba-pocket/run`:
+
+```
+#!/bin/sh
+cd /home/pocket
+exec /usr/bin/python3 /usr/local/lib/makiba-pocket/boot.py /home/pocket/pocket.git /home/pocket/versions
+```
+
+make it executable (`sudo chmod 755 /usr/local/lib/makiba-pocket/run`), and write `/usr/share/APPLaunch/applications/makiba-pocket.desktop`:
 
 ```
 [Desktop Entry]
 Name=makiba-pocket
-Exec=/usr/bin/python3 /usr/local/lib/makiba-pocket/boot.py /home/pocket/pocket.git /home/pocket/versions
-Icon=<path of an icon image>
+Exec=/usr/local/lib/makiba-pocket/run
+Icon=<absolute path of an icon image>
 ```
+
+The user who runs the launcher must be able to read `/home/pocket` and write `/home/pocket/versions` (or change the paths in `run`). Whether `Icon` may be left out is not established: the entry above names one, as the launcher accepted a valid `Icon`; check the journal (`journalctl --user -u APPLaunch`) for `applications_load: skip` after the launcher is started again.
 
 **Unverified:** whether the launcher hands the screen and the keys over to an app it starts, and whether it takes them back when the app ends. Check it on the device: start the entry from the launcher and see whether the home screen shows and keys arrive. If not, use the commands above.
