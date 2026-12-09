@@ -2,20 +2,70 @@
 
 A back end gives keys to Frame.key and shows Frame.image; see docs/apps.md.
 """
+import ast
 import importlib.util
 import sys
 import traceback
+from functools import lru_cache
 from pathlib import Path
 
-from PIL import ImageDraw
-
-from pocket import SIZE, blank, font
+from pocket.look import SIZE, Page, fit, font, icon
 
 TEXT_KEY = "tab"
 LEAVE_KEY = "escape"
 APPS = Path(__file__).parent.parent / "apps"
-ROWS = 6
-BAR = SIZE[1] - 22
+TILES = 3  # that fit side by side
+TILE = (92, 98)
+GAP = 10
+ICON = 60
+SHEEP = [
+    ("line", "ink", 4, 25, 44, 25, 55),
+    ("line", "ink", 4, 40, 44, 40, 55),
+    ("circle", "paper", 20, 36, 11),
+    ("circle", "paper", 30, 28, 12),
+    ("circle", "paper", 42, 32, 12),
+    ("circle", "paper", 32, 39, 12),
+    ("circle", "paper", 43, 39, 9),
+    ("line", "ink", 5, 40, 22, 45, 25),
+    ("oval", "ink", 42, 19, 57, 38),
+    ("circle", "paper", 45, 20, 6),
+    ("circle", "cream", 51, 27, 2),
+]
+
+
+@lru_cache(maxsize=256)
+def _face(path, stamp):
+    """An app's name and drawn icon, read from its file without running it: a
+    broken or slow app must not harm the home screen."""
+    said = {}
+    try:
+        for node in ast.parse(path.read_bytes()).body:
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+                if node.targets[0].id in ("NAME", "ICON"):
+                    try:
+                        said[node.targets[0].id] = ast.literal_eval(node.value)
+                    except ValueError:
+                        pass  # not plain data
+    except Exception:
+        pass  # starting the app says what is wrong with its file
+    name = said.get("NAME")
+    if not isinstance(name, str) or not name.strip():
+        name = path.parent.name
+    name = " ".join(name.split())
+    try:
+        return name, icon([*said["ICON"]], ICON)
+    except Exception:
+        initial = [("circle", "grass", 32, 32, 28), ("text", "leaf", name[:1], 32, 32, 34)]
+        return name, icon(initial, ICON)
+
+
+def face(path):
+    try:
+        stat = path.stat()
+        stamp = stat.st_mtime_ns, stat.st_size
+    except OSError:
+        stamp = None
+    return _face(path, stamp)
 
 
 class Frame:
@@ -28,13 +78,14 @@ class Frame:
         self.app = None
         self.field = None  # the text being typed; None is a closed field
         self.notice = ""  # shown at the bottom until the next key
+        self.trouble = False  # whether the notice is bad news
         self.selected = 0
 
     def names(self):
         return sorted(p.parent.name for p in self.apps.glob("*/app.py"))
 
     def key(self, key):
-        self.notice = ""
+        self._say("")
         if self.field is not None:
             self._field_key(key)
         elif key == TEXT_KEY:
@@ -53,13 +104,9 @@ class Frame:
         if image is None:
             image = self._home_image()
         if self.field is not None:
-            # The end of a long line stays visible.
-            text = self.field
-            while font().getlength("> " + text + "_") > SIZE[0] - 8:
-                text = text[1:]
-            self._bar(image, "> " + text + "_")
+            self._field_panel(image)
         elif self.notice:
-            self._bar(image, self.notice)
+            self._notice_panel(image)
         return image
 
     def _field_key(self, key):
@@ -76,13 +123,13 @@ class Frame:
 
     def _send(self, text):
         if self.on_text is None:
-            self.notice = "まだ送り先がありません"
+            self._say("まだ送り先がありません", trouble=True)
             return
         try:
-            self.notice = self.on_text(text, self.name) or ""
+            self._say(self.on_text(text, self.name) or "")
         except Exception:
             traceback.print_exc()
-            self.notice = "送れませんでした"
+            self._say("送れませんでした", trouble=True)
 
     def _home_key(self, key):
         names = self.names()
@@ -90,17 +137,22 @@ class Frame:
             return
         # The folder may have lost apps since the last key.
         self.selected = min(self.selected, len(names) - 1)
-        if key == "up":
+        if key in ("left", "up"):
             self.selected = max(self.selected - 1, 0)
-        elif key == "down":
+        elif key in ("right", "down"):
             self.selected = min(self.selected + 1, len(names) - 1)
         elif key == "enter":
             self.name = names[self.selected]
             self.app = self._guard(self._load)
 
-    def _home(self, notice=""):
+    def _home(self):
         self.app = self.name = None
-        self.notice = notice
+
+    def _say(self, notice, trouble=False):
+        self.notice, self.trouble = notice, trouble
+
+    def _face(self, name):
+        return face(self.apps / name / "app.py")
 
     def _load(self):
         spec = importlib.util.spec_from_file_location(
@@ -123,25 +175,68 @@ class Frame:
             return call()
         except (Exception, SystemExit):
             traceback.print_exc()
-            self._home(f"{self.name} が止まりました")
+            self._say(f"「{self._face(self.name)[0]}」が止まりました", trouble=True)
+            self._home()
 
     def _home_image(self):
-        image, draw = blank()
-        draw.text((4, 2), "makiba-pocket", "lime", font())
         names = self.names()
+        keys = [("Tab", "おねがい")]
+        if names:
+            keys = [("← →", "えらぶ"), ("Enter", "ひらく"), *keys]
+        page = Page("まきばポケット", keys)
+        page.icon((288, 137), SHEEP, 34)
         if not names:
-            draw.text((4, 26), "アプリはまだありません", "white", font())
+            page.card((40, 48, 280, 118))
+            page.text((160, 58), "アプリはまだありません", 18, "leaf", True, "center")
+            page.text((160, 88), "Tab でおねがいできます", 14, "shade", align="center")
+            return page.image
         selected = min(self.selected, len(names) - 1)
-        top = max(0, selected - ROWS + 1)
-        for row, name in enumerate(names[top : top + ROWS]):
-            y = 24 + row * 20
-            if top + row == selected:
-                draw.rectangle((0, y, SIZE[0], y + 19), "navy")
-            draw.text((8, y + 2), name, "white", font())
-        return image
+        if len(names) > TILES:
+            page.text((308, 9), f"{selected + 1} / {len(names)}", 14, "shade", align="right")
+        top = min(max(0, selected - 1), max(0, len(names) - TILES))
+        shown = names[top : top + TILES]
+        x = (SIZE[0] - len(shown) * (TILE[0] + GAP) + GAP) // 2
+        for number, name in enumerate(shown, top):
+            chosen = number == selected
+            label, drawn = self._face(name)
+            y = 36 if chosen else 39
+            page.card((x, y, x + TILE[0], y + TILE[1]), edge="sun" if chosen else None)
+            page.image.paste(drawn, (x + (TILE[0] - ICON) // 2, y + 8), drawn)
+            page.text((x + TILE[0] // 2, y + 73), label, 15, "leaf" if chosen else "ink",
+                      bold=True, align="center", width=TILE[0] - 8)
+            x += TILE[0] + GAP
+        return page.image
 
-    def _bar(self, image, text):
-        draw = ImageDraw.Draw(image)
-        draw.fontmode = "1"
-        draw.rectangle((0, BAR, SIZE[0], SIZE[1]), "white")
-        draw.text((4, BAR + 3), text, "black", font())
+    def _field_panel(self, image):
+        page = Page()
+        page.image = image
+        page.card((4, 91, 316, 200), "cream", edge="meadow")
+        page.text((20, 96), "おねがい", 15, "leaf", bold=True)
+        page.hints([("Enter", "おくる"), ("Esc", "やめる")], 139, 98)
+        page.box((15, 123, 305, 160), "sand")
+        page.box((17, 125, 303, 158), "paper", 8)
+        # The end of a long line stays visible.
+        face, text = font(18), self.field
+        while face.getlength(text) > 258:
+            text = text[1:]
+        x = 28
+        if text:
+            page.text((x, 130), text, 18, width=270)
+            x += face.getlength(text) + 1
+        else:
+            hint = "ほしいアプリは？" if self.name is None else "どう変える？"
+            page.text((x + 8, 132), hint, 16, "shade")
+        page.box((x, 131, x + 3, 152), "clay", 1)
+
+    def _notice_panel(self, image):
+        page = Page()
+        page.image = image
+        main = "clay" if self.trouble else "meadow"
+        page.card((4, 112, 316, 200), "peach" if self.trouble else "sprout", edge=main)
+        mark = [("line", "paper", 8, 18, 33, 28, 43, 46, 23)]
+        if self.trouble:
+            mark = [("line", "paper", 8, 32, 15, 32, 34), ("circle", "paper", 32, 48, 5)]
+        page.icon((16, 125), [("circle", main, 32, 32, 32), *mark], 34)
+        size, rows = fit(str(self.notice), 16, True, 240, 2)
+        y = 142 - round(size * (0.62 + 0.65 * (len(rows) - 1)))
+        page.text((60, y), self.notice, 16, bold=True, width=240, lines=2)

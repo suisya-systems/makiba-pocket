@@ -1,13 +1,11 @@
-unifont_jp.otf is GNU Unifont JP 15.1.01, unmodified, https://unifoundry.com/unifont/
+Copyright 2016 The Rounded M+ Project Authors.
 
-Copyright © 1998-2023 Roman Czyborra, Paul Hardy, Qianqian Fang, Andrew Miller,
-Johnnie Weaver, David Corbett, Nils Moskopp, Rebecca Bettencourt, Minseo Lee,
-Ho-Seok Ee, et al.
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
 
-The font says of itself: "Dual license: SIL Open Font License version 1.1, and
-GNU GPL version 2 or later with the GNU Font Embedding Exception." It is
-distributed here under the SIL Open Font License, Version 1.1:
 
+-----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
 -----------------------------------------------------------
 
@@ -93,3 +91,4 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+Copyright 2016 The Rounded M+ Project Authors.
