@@ -12,6 +12,7 @@ import os
 import select
 import struct
 import sys
+import time
 from glob import glob
 from pathlib import Path
 
@@ -24,6 +25,8 @@ from pocket.session import serve
 EVENT = struct.Struct("llHHi")  # struct input_event
 EV_KEY = 1
 KEY_A = 30
+KEY_ESC = 1
+LEAVE_HOLD = 2.0  # seconds of Esc held on the home screen that end the frame
 EVIOCGRAB = 0x40044590
 SHIFTS = {42, 54}
 
@@ -50,14 +53,32 @@ class Keyboard:
 
     plain, shifted = _keymap()
 
-    def __init__(self):
+    def __init__(self, clock=time.monotonic, home=lambda: False):
+        """clock() gives seconds; home() says whether the frame shows the home
+        screen with no text field open, which is where a hold of Esc may end it."""
         self.held = {}  # source of the events -> the shifts down on it
+        self.clock, self.home = clock, home
+        self.sent = False  # whether this read has given a key yet, from any device
+        self.esc_since = None  # when an Esc that was pressed on the home screen went down
+
+    def leaving(self):
+        """Whether Esc, pressed on the home screen, has been held long enough."""
+        return self.esc_since is not None and self.clock() - self.esc_since >= LEAVE_HOLD
 
     def feed(self, data, source=None):
         keys = []
         for _, _, kind, code, value in EVENT.iter_unpack(data):
             if kind != EV_KEY:
                 continue
+            if code == KEY_ESC:
+                if value == 0:
+                    self.esc_since = None  # released
+                elif value == 1:
+                    # Keys earlier in this batch may have changed what home() sees.
+                    self.esc_since = self.clock() if not self.sent and self.home() else None
+                # a repeat (2) changes nothing: a hold that began in an app is no hold
+            elif value == 1:
+                self.esc_since = None  # any other press ends the hold
             if code in SHIFTS:
                 down = self.held.setdefault(source, set())
                 (down.add if value else down.discard)(code)
@@ -65,6 +86,7 @@ class Keyboard:
                 key = (self.shifted if any(self.held.values()) else self.plain).get(code)
                 if key:
                     keys.append(key)
+                    self.sent = True
         return keys
 
 
@@ -157,6 +179,7 @@ def read_keys_from(fds, keyboard, timeout=0.1):
             except (OSError, ValueError):
                 _drop(fds, fd, keyboard)
     keys = []
+    keyboard.sent = False
     for fd in ready:
         try:
             data = os.read(fd, EVENT.size * 64)
@@ -172,7 +195,25 @@ def read_keys_from(fds, keyboard, timeout=0.1):
     return keys
 
 
+def read_keys_or_leave(fds, keyboard, timeout=0.1):
+    """read_keys_from, but when Esc has been held on the home screen long enough
+    the keyboards are let go of and the process ends with status 0, so that the
+    launcher can take the screen and the keys back. The backlight is left alone:
+    the launcher sets it."""
+    keys = read_keys_from(fds, keyboard, timeout)
+    if keyboard.leaving():
+        for fd in list(fds):
+            try:
+                fcntl.ioctl(fd, EVIOCGRAB, 0)
+            except OSError:
+                pass
+            _drop(fds, fd, keyboard)
+        sys.exit(0)
+    return keys
+
+
 def _drop(fds, fd, keyboard):
+    keyboard.esc_since = None  # the Esc may have been on the lost device
     keyboard.held.pop(fd, None)  # a Shift that was down on the lost device would stick
     if fd in fds:
         fds.remove(fd)
@@ -186,14 +227,15 @@ def main():
     set_backlight()
     screen = Screen(os.environ.get("POCKET_FB", "/dev/fb0"))
     fds = open_keyboards()
-    keyboard, frame = Keyboard(), Frame(on_text=ask.send)
+    frame = Frame(on_text=ask.send)
+    keyboard = Keyboard(home=lambda: frame.name is None and frame.field is None)
 
     poller = live.Poller()
 
     def read_keys():
         if frame.name == "ranch":
             poller.tick()
-        return read_keys_from(fds, keyboard)
+        return read_keys_or_leave(fds, keyboard)
 
     serve(frame, screen.show, read_keys, os.environ)
 

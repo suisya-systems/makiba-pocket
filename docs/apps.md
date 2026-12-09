@@ -80,7 +80,7 @@ The screen is 1.9 inches from corner to corner, so:
 An app never gets these:
 
 - **Tab** opens the one-line text field, in the home screen and in every app. Enter sends the line, Esc closes the field, and the app gets no key while it is open.
-- **Esc** leaves the app for the home screen.
+- **Esc** leaves the app for the home screen. Held for about 2 seconds on the home screen (with no text field open), it ends the frame so that the launcher takes the screen and the keys back.
 
 In the home screen, the arrows choose an app and Enter starts it.
 
