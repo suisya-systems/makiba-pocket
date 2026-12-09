@@ -1,0 +1,37 @@
+{
+  "runs": [
+    {"task_id": "SECRET-a", "status": "in_use", "title": "SECRET", "project": "SECRET"},
+    {"task_id": "SECRET-b", "status": "in_use", "title": "SECRET", "project": "SECRET"},
+    {"task_id": "SECRET-c", "status": "in_use", "title": "SECRET", "project": "SECRET"},
+    {"task_id": "SECRET-d", "status": "review", "title": "SECRET", "project": "SECRET"},
+    {"task_id": "SECRET-e", "status": "parked", "waiting": "SECRET"},
+    {"task_id": "SECRET-f", "status": "suspended"},
+    {"task_id": "SECRET-g", "status": "SECRET new status"},
+    {"task_id": "SECRET-h", "status": "queued"},
+    {"task_id": "SECRET-i", "status": "completed"},
+    {"task_id": "SECRET-j", "status": "abandoned"},
+    {"task_id": "SECRET-k", "status": "failed"},
+    "SECRET row"
+  ],
+  "terminals": [
+    {"name": "secretary", "role": "secretary", "state": "working"},
+    {"name": "w-SECRET-a", "role": "worker", "state": "working"},
+    {"name": "w-SECRET-b", "role": "worker", "state": "working"},
+    {"name": "w-SECRET-c", "role": "worker", "state": "done"},
+    {"name": "w-SECRET-d", "role": "worker", "state": "working"},
+    {"name": "w-SECRET-e", "role": "worker", "state": "working"},
+    {"name": "w-SECRET-f", "role": "worker", "state": "SECRET new state"}
+  ],
+  "pending": [
+    {"id": 1, "task_id": "SECRET-b", "kind": "question", "question": "SECRET", "status": "escalated"},
+    {"id": 2, "task_id": "SECRET-a", "kind": "question", "question": "SECRET", "status": "open"},
+    {"id": 3, "task_id": null, "kind": "question", "question": "SECRET", "status": "escalated"},
+    {"id": 4, "task_id": "SECRET-i", "kind": "merge", "question": "SECRET", "status": "escalated"}
+  ],
+  "pull_requests": [
+    {"repo": "SECRET/SECRET", "pr": 901, "task_id": "SECRET-a", "state": "open"},
+    {"repo": "SECRET/SECRET", "pr": 902, "task_id": "SECRET-i", "state": "merged"},
+    {"repo": "SECRET/SECRET", "pr": 903, "task_id": "SECRET-j", "state": "merged"},
+    {"repo": "SECRET/SECRET", "pr": 904, "task_id": "SECRET-k", "state": "SECRET new state"}
+  ]
+}
