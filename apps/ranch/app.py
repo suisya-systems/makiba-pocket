@@ -203,7 +203,7 @@ def _card(page, answering):
                   bold=True,
                   align="center", width=256, lines=2)
         return
-    number = ids[card["index"]]
+    number = card["id"]
     if card["stage"] == "pick":
         page.text((34, 50), f"こたえる #{number}", 22, "leaf", bold=True, width=180)
         page.text((288, 54), f"{card['index'] + 1} / {len(ids)}", 14, "shade", align="right",
@@ -270,8 +270,17 @@ class App:
         self.words = []
         self.since = []
         self.party = None
-        self.card = None  # {"stage": "pick" or "note", "index", "yes", "note"}
+        self.card = None  # {"stage": "pick" or "note", "id", "index", "yes", "note"}
         self.line = ""  # of the answer in flight
+
+    def _follow(self, ids):
+        """Keep the card on the entry it shows. A new answer of the PC may drop or move
+        entries: the card closes when its entry is gone, and is never moved to
+        another one, so that nothing typed for one entry goes to another."""
+        if self.card is not None and self.card["id"] not in ids:
+            self.card = None
+        if self.card is not None:
+            self.card["index"] = ids.index(self.card["id"])
 
     def key(self, key):
         if reply.sending():
@@ -282,24 +291,23 @@ class App:
         ids = wait.asks()
         if self.card is None:
             if key == "enter" and ids:
-                self.card = {"stage": "pick", "index": 0, "yes": True, "note": ""}
+                self.card = {"stage": "pick", "id": ids[0], "index": 0, "yes": True, "note": ""}
             return
-        if not ids:
-            self.card = None
-            return
+        self._follow(ids)
         card = self.card
-        card["index"] = min(card["index"], len(ids) - 1)
+        if card is None:
+            return
         if card["stage"] == "pick":
-            if key == "left":
-                card["index"] = max(card["index"] - 1, 0)
-            elif key == "right":
-                card["index"] = min(card["index"] + 1, len(ids) - 1)
+            if key in ("left", "right"):
+                step = -1 if key == "left" else 1
+                card["index"] = min(max(card["index"] + step, 0), len(ids) - 1)
+                card["id"] = ids[card["index"]]
             elif key in ("y", "Y", "n", "N"):
                 card.update(stage="note", yes=key in ("y", "Y"))
             elif key == "backspace":
                 self.card = None
         elif key == "enter":
-            number, note = ids[card["index"]], reply.note_of(card["note"])
+            number, note = card["id"], reply.note_of(card["note"])
             self.line = reply.line(number, card["yes"], note)
             if reply.start(number, card["yes"], note):
                 self.card = None
@@ -314,10 +322,7 @@ class App:
     def answering(self):
         """What draw shows of an answer, or None when there is nothing to show."""
         ids = wait.asks()
-        if self.card is not None and not ids:
-            self.card = None
-        if self.card is not None:
-            self.card["index"] = min(self.card["index"], len(ids) - 1)
+        self._follow(ids)
         shown = {"ids": ids, "card": self.card, "sending": reply.sending(),
                  "result": reply.result(), "line": self.line}
         if not ids and not shown["sending"] and shown["result"] is None:
