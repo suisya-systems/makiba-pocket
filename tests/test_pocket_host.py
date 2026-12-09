@@ -21,6 +21,9 @@ args = [os.fsencode(a).decode("utf-8") for a in sys.argv[1:]]
 seen = {{"args": args, "runtime": os.environ.get("XDG_RUNTIME_DIR"), "door": os.environ.get("MAKIBA_DOOR")}}
 with open(os.environ["HOME"] + "/calls", "a") as calls:
     calls.write(json.dumps(seen) + "\\n")
+if args == ["status", "--json"]:
+    print(json.dumps({{"runs": [], "terminals": [], "pending": [], "pull_requests": []}}))
+    sys.exit(0)
 print("private words of makiba")
 print("private words of makiba", file=sys.stderr)
 if os.path.exists(os.environ["HOME"] + "/fail"):
@@ -37,6 +40,7 @@ class Host:
         self.program = root / "installed" / "pocket-host"
         self.program.parent.mkdir()
         shutil.copy(SOURCE, self.program)
+        shutil.copy(SOURCE.with_name("state.py"), self.program.with_name("state.py"))
         self.stand_in(self.bin)
 
     def stand_in(self, folder):
@@ -146,9 +150,9 @@ def test_a_missing_runtime_dir_is_filled_when_it_exists(monkeypatch, there):
     assert env.get("XDG_RUNTIME_DIR") == (f"/run/user/{os.getuid()}" if there else None)
 
 
-def test_state_is_one_line_of_json_and_runs_nothing(host):
+def test_state_is_one_line_of_the_answer_of_state_py(host):
     result = host.run("state", b"ignored")
     assert result.returncode == 0
     assert result.stdout.count(b"\n") == 1 and result.stdout.endswith(b"\n")
-    assert json.loads(result.stdout)["version"] == 1
-    assert host.calls() == []
+    assert json.loads(result.stdout) == {"waiting": 0, "landed": 0, "tasks": []}
+    assert [c["args"] for c in host.calls()] == [["status", "--json"]]

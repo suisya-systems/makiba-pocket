@@ -13,6 +13,12 @@ CONFIG = ".config/pocket/ssh_config"  # under the home folder
 HOST = "pocket-pc"  # the Host entry of that file
 
 
+def command(config, verb):
+    """The ssh command that asks pocket-host on the PC for verb."""
+    return ["ssh", "-F", str(config), "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
+            HOST, verb]
+
+
 def send(text, app):
     """Frame's on_text. Returns what to show; ssh's own errors go to the journal."""
     wish.save(text, False)  # for the ranch; before anything can end the send
@@ -20,10 +26,9 @@ def send(text, app):
     if not config.is_file():
         return Trouble("未設定です (docs/ask.md)")
     line = text if app is None else f"[{app}] {text}"
-    command = ["ssh", "-F", str(config), "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5"]
     try:
         status = subprocess.run(
-            command + [HOST, "ask"],
+            command(config, "ask"),
             input=line.encode("utf-8"),
             stdout=subprocess.DEVNULL,
             timeout=30,

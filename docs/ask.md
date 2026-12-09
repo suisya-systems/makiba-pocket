@@ -8,18 +8,23 @@ pocket: [hello] bigger letters
 
 **Unverified.** None of this has been tried on a CardputerZero.
 
-The device's key can do two things on the PC: `ask` (send a line) and `state` (read `{"version": 1}`, for now). The host name, your user name and the key stay on the device and on your PC. Never commit any of them.
+The device's key can do two things on the PC: `ask` (send a line) and `state` (read the answer of [`host/state.py`](../host/state.py): a few numbers and one word for each running task, for the ranch). The host name, your user name and the key stay on the device and on your PC. Never commit any of them.
+
+While the ranch is open, the device asks for `state` by itself, 10 seconds after the last answer or failure, without holding up the screen. When none arrives, the ranch says how old the last one is, and `journalctl -u makiba-pocket` has why.
 
 ## On the PC: install pocket-host
 
-You need OpenSSH's `sshd`, Python 3 at `/usr/bin/python3`, and makiba. Read `host/pocket-host`, then copy it from this repository's folder:
+You need OpenSSH's `sshd`, Python 3 at `/usr/bin/python3`, and makiba. Read `host/pocket-host` and `host/state.py`, then copy both from this repository's folder into a folder of their own:
 
 ```
-mkdir -p ~/.local/bin
-install -m 755 host/pocket-host ~/.local/bin/pocket-host
+mkdir -p ~/.local/lib/pocket-host
+install -m 755 host/pocket-host ~/.local/lib/pocket-host/pocket-host
+install -m 644 host/state.py ~/.local/lib/pocket-host/state.py
 ```
 
-This copy is what the device's key runs. To update it, read what changed and run the same lines again. Do not make it a symbolic link, and never point the key at a checkout: a checkout that follows `main` would let a change landed here change what the key can do.
+These copies are what the device's key runs. To update them, read what changed and run the same lines again. Do not make them symbolic links, and never point the key at a checkout: a checkout that follows `main` would let a change landed here change what the key can do.
+
+If you installed an earlier version at `~/.local/bin/pocket-host`, change the path in your line of `authorized_keys` as shown below, then delete that old copy.
 
 ## On the device: the key and the PC's name
 
@@ -47,7 +52,7 @@ Host pocket-pc
 Add one line to `~/.ssh/authorized_keys`. The end of it is the content of `/home/pocket/.config/pocket/key.pub` on the device.
 
 ```
-restrict,command="/home/<you>/.local/bin/pocket-host" ssh-ed25519 <the device's public key> pocket-device
+restrict,command="/home/<you>/.local/lib/pocket-host/pocket-host" ssh-ed25519 <the device's public key> pocket-device
 ```
 
 - `command=` makes sshd run pocket-host whatever the device asks for, `scp` and `sftp` included. `restrict` turns off the terminal, every forwarding and `~/.ssh/rc`.
@@ -59,10 +64,10 @@ restrict,command="/home/<you>/.local/bin/pocket-host" ssh-ed25519 <the device's 
 
 ### makiba's environment
 
-`makiba send` finds makiba by `XDG_RUNTIME_DIR` or `MAKIBA_DOOR`, and a command run by sshd may have neither. When both are missing, pocket-host sets `XDG_RUNTIME_DIR` to `/run/user/<your user id>` if that folder exists. If yours is somewhere else, give it in the line of `authorized_keys`:
+`makiba send` (for `ask`) and `makiba status` (for `state`) find makiba by `XDG_RUNTIME_DIR` or `MAKIBA_DOOR`, and a command run by sshd may have neither. When both are missing, pocket-host sets `XDG_RUNTIME_DIR` to `/run/user/<your user id>` if that folder exists. If yours is somewhere else, give it in the line of `authorized_keys`:
 
 ```
-restrict,command="/usr/bin/env MAKIBA_DOOR=<your MAKIBA_DOOR> /home/<you>/.local/bin/pocket-host" ssh-ed25519 <the device's public key> pocket-device
+restrict,command="/usr/bin/env MAKIBA_DOOR=<your MAKIBA_DOOR> /home/<you>/.local/lib/pocket-host/pocket-host" ssh-ed25519 <the device's public key> pocket-device
 ```
 
 pocket-host looks for `makiba` on sshd's `PATH`, then at `~/.local/bin/makiba`. If it is elsewhere, give `PATH=<its folder>:/usr/bin:/bin` after `/usr/bin/env` in the same way.
@@ -77,7 +82,7 @@ printf check | sudo -u pocket -H ssh -F /home/pocket/.config/pocket/ssh_config p
 sudo -u pocket -H ssh -F /home/pocket/.config/pocket/ssh_config pocket-pc id
 ```
 
-1. The first prints `{"version": 1}`.
+1. The first prints one line such as `{"waiting": 0, "landed": 2, "tasks": ["work", "rest"]}`. If it says `state: makiba did not answer`, see "makiba's environment" above.
 2. The second prints `ok`, **and** `pocket: check` reaches makiba's secretary. If it says `makiba send failed` or `makiba could not be run`, see "makiba's environment" above.
 3. The third is refused: `only ask and state are accepted`.
 
