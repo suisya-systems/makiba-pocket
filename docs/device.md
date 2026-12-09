@@ -56,6 +56,7 @@ then `sudo systemctl daemon-reload` and `sudo systemctl enable --now makiba-pock
 - The screen is drawn through an mmap of the framebuffer, because on this panel a `pwrite` to `/dev/fb0` shows nothing. Check that the home screen appears.
 - Keys: the arrows arrive as the arrow keys only while **Fn** is held (the internal keyboard is `/dev/input/cardputer-zero-internal`). The home screen says `Fn ←→`. Devices that error on read (the HDMI input, a Bluetooth keyboard that went away) are dropped; check that typing still works after a keyboard disconnects.
 - The backlight: at start the frame writes `max_brightness` to `/sys/class/backlight/backlight/brightness` (the group `video` may write it). Without that file, or without the right to write it, it goes on. Check that the screen is lit after the launcher has been stopped. `POCKET_BACKLIGHT` names another file.
+- Sleep: **Fn+P** sends F12 (evdev code 88). Check that it writes 0 to the backlight, that any key then writes `max_brightness` back and shows the old picture, and that this waking key does nothing else. The home help line does not show it: there is no room.
 
 ## The launcher
 

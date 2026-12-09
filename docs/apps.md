@@ -81,6 +81,7 @@ An app never gets these:
 
 - **Tab** opens the one-line text field, in the home screen and in every app. Enter sends the line, Esc closes the field, and the app gets no key while it is open.
 - **Esc** leaves the app for the home screen. Held for about 2 seconds on the home screen (with no text field open), it ends the frame so that the launcher takes the screen and the keys back.
+- **F12** (Fn+P on the device) puts the screen to sleep, on every screen: the backlight goes to 0 and nothing is drawn. Any key wakes it, and that key is not given to the app, the field or the home screen. The apps never see F12.
 
 In the home screen, the arrows choose an app and Enter starts it.
 
