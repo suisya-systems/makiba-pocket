@@ -26,13 +26,14 @@ EVENT = struct.Struct("llHHi")  # struct input_event
 EV_KEY = 1
 KEY_A = 30
 KEY_ESC = 1
+KEY_SLEEP = 88  # F12, which is Fn+P on the CardputerZero
 LEAVE_HOLD = 2.0  # seconds of Esc held on the home screen that end the frame
 EVIOCGRAB = 0x40044590
 SHIFTS = {42, 54}
 
 
 def _keymap():
-    named = {1: "escape", 14: "backspace", 15: "tab", 28: "enter", 96: "enter",
+    named = {1: "escape", 88: "f12", 14: "backspace", 15: "tab", 28: "enter", 96: "enter",
              103: "up", 105: "left", 106: "right", 108: "down"}
     plain, shifted = {}, {}
     # US layout: the first key code of each run, and its characters.
@@ -53,13 +54,16 @@ class Keyboard:
 
     plain, shifted = _keymap()
 
-    def __init__(self, clock=time.monotonic, home=lambda: False):
+    def __init__(self, clock=time.monotonic, home=lambda: False, light=lambda on: None):
         """clock() gives seconds; home() says whether the frame shows the home
-        screen with no text field open, which is where a hold of Esc may end it."""
+        screen with no text field open, which is where a hold of Esc may end it;
+        light(on) puts the backlight on or off when the screen goes to sleep or wakes."""
         self.held = {}  # source of the events -> the shifts down on it
         self.clock, self.home = clock, home
         self.sent = False  # whether this read has given a key yet, from any device
         self.esc_since = None  # when an Esc that was pressed on the home screen went down
+        self.light = light
+        self.asleep = False  # F12 puts the screen to sleep; the next key press wakes it
 
     def leaving(self):
         """Whether Esc, pressed on the home screen, has been held long enough."""
@@ -69,6 +73,16 @@ class Keyboard:
         keys = []
         for _, _, kind, code, value in EVENT.iter_unpack(data):
             if kind != EV_KEY:
+                continue
+            if code in SHIFTS:
+                down = self.held.setdefault(source, set())
+                (down.add if value else down.discard)(code)
+            if self.asleep or code == KEY_SLEEP:
+                # Taken here, before the frame sees it, whatever the screen shows.
+                self.esc_since = None
+                if value == 1:
+                    self.asleep = not self.asleep
+                    self.light(not self.asleep)
                 continue
             if code == KEY_ESC:
                 if value == 0:
@@ -80,9 +94,8 @@ class Keyboard:
             elif value == 1:
                 self.esc_since = None  # any other press ends the hold
             if code in SHIFTS:
-                down = self.held.setdefault(source, set())
-                (down.add if value else down.discard)(code)
-            elif value:  # 1 is a press, 2 a repeat
+                continue
+            if value:  # 1 is a press, 2 a repeat
                 key = (self.shifted if any(self.held.values()) else self.plain).get(code)
                 if key:
                     keys.append(key)
@@ -228,16 +241,23 @@ def main():
     screen = Screen(os.environ.get("POCKET_FB", "/dev/fb0"))
     fds = open_keyboards()
     frame = Frame(on_text=ask.send)
-    keyboard = Keyboard(home=lambda: frame.name is None and frame.field is None)
+    keyboard = Keyboard(
+        home=lambda: frame.name is None and frame.field is None,
+        light=lambda on: set_backlight(value=None if on else 0),
+    )
 
     poller = live.Poller()
 
     def read_keys():
-        if frame.name == "ranch":
+        if frame.name == "ranch" and not keyboard.asleep:
             poller.tick()
         return read_keys_or_leave(fds, keyboard)
 
-    serve(frame, screen.show, read_keys, os.environ)
+    def show(image):
+        if not keyboard.asleep:  # nothing is drawn while asleep
+            screen.show(image)
+
+    serve(frame, show, read_keys, os.environ)
 
 
 if __name__ == "__main__":
