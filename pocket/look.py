@@ -44,9 +44,9 @@ def font(size=16, bold=False):
     return ImageFont.truetype(str(_FONTS / f"MPLUSRounded1c-{weight}.ttf"), size)
 
 
-def blank(fill="cream"):
+def blank(color="cream"):
     """A new screen image and its ImageDraw."""
-    image = Image.new("RGB", SIZE, color(fill))
+    image = Image.new("RGB", SIZE, COLORS.get(color, color))
     return image, ImageDraw.Draw(image)
 
 
