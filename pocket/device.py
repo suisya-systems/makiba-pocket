@@ -15,7 +15,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops
 
-from pocket import SIZE, ask
+from pocket import SIZE, ask, live
 from pocket.frame import Frame
 from pocket.session import serve
 
@@ -117,7 +117,11 @@ def main():
     fds = open_keyboards()
     keyboard, frame = Keyboard(), Frame(on_text=ask.send)
 
+    poller = live.Poller()
+
     def read_keys():
+        if frame.name == "ranch":
+            poller.tick()
         ready = select.select(fds, [], [], 0.1)[0]
         return [key for fd in ready for key in keyboard.feed(os.read(fd, EVENT.size * 64))]
 
