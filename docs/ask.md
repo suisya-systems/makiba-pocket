@@ -1,0 +1,88 @@
+# Sending a wish from the device to the PC
+
+Press **Tab** in the home screen or in an app, type the wish in romaji or English, and press Enter. The device runs `ssh` to your PC, and [`host/pocket-host`](../host/pocket-host) there hands the line to makiba's secretary with `makiba send`. The line begins `pocket: `, and `[<app>]` follows when it was typed in an app:
+
+```
+pocket: [hello] bigger letters
+```
+
+**Unverified.** None of this has been tried on a CardputerZero.
+
+The device's key can do two things on the PC: `ask` (send a line) and `state` (read `{"version": 1}`, for now). The host name, your user name and the key stay on the device and on your PC. Never commit any of them.
+
+## On the PC: install pocket-host
+
+You need OpenSSH's `sshd`, Python 3 at `/usr/bin/python3`, and makiba. Read `host/pocket-host`, then copy it from this repository's folder:
+
+```
+mkdir -p ~/.local/bin
+install -m 755 host/pocket-host ~/.local/bin/pocket-host
+```
+
+This copy is what the device's key runs. To update it, read what changed and run the same lines again. Do not make it a symbolic link, and never point the key at a checkout: a checkout that follows `main` would let a change landed here change what the key can do.
+
+## On the device: the key and the PC's name
+
+The frame runs as the user `pocket` ([device.md](device.md)). Install the client and make a key for the device alone. It has no passphrase, because nobody is there to type one.
+
+```
+sudo apt install openssh-client
+sudo -u pocket -H mkdir -p -m 700 /home/pocket/.config/pocket
+sudo -u pocket -H ssh-keygen -t ed25519 -N '' -C pocket-device -f /home/pocket/.config/pocket/key
+```
+
+Then write `/home/pocket/.config/pocket/ssh_config` (for example with `sudo -u pocket -H nano`), with your PC's name and your user name on it:
+
+```
+Host pocket-pc
+    HostName <your PC's name or address>
+    User <your user on the PC>
+    IdentityFile /home/pocket/.config/pocket/key
+    IdentitiesOnly yes
+    UserKnownHostsFile /home/pocket/.config/pocket/known_hosts
+```
+
+## On the PC: let the key in
+
+Add one line to `~/.ssh/authorized_keys`. The end of it is the content of `/home/pocket/.config/pocket/key.pub` on the device.
+
+```
+restrict,command="/home/<you>/.local/bin/pocket-host" ssh-ed25519 <the device's public key> pocket-device
+```
+
+- `command=` makes sshd run pocket-host whatever the device asks for, `scp` and `sftp` included. `restrict` turns off the terminal, every forwarding and `~/.ssh/rc`.
+- This key must be on no other line, here or in another file of keys that sshd reads.
+- An SSH server that does not read this file does not apply these limits. Do not use one for this key.
+- Do not let sshd accept more variables from the client (`AcceptEnv`).
+- The startup files of your login shell must print nothing when sshd runs a command.
+- If the device is lost, delete the line.
+
+### makiba's environment
+
+`makiba send` finds makiba by `XDG_RUNTIME_DIR` or `MAKIBA_DOOR`, and a command run by sshd may have neither. When both are missing, pocket-host sets `XDG_RUNTIME_DIR` to `/run/user/<your user id>` if that folder exists. If yours is somewhere else, give it in the line of `authorized_keys`:
+
+```
+restrict,command="/usr/bin/env MAKIBA_DOOR=<your MAKIBA_DOOR> /home/<you>/.local/bin/pocket-host" ssh-ed25519 <the device's public key> pocket-device
+```
+
+pocket-host looks for `makiba` on sshd's `PATH`, then at `~/.local/bin/makiba`. If it is elsewhere, give `PATH=<its folder>:/usr/bin:/bin` after `/usr/bin/env` in the same way.
+
+## Check it
+
+On the device. The first command asks you to accept the PC's host key: compare it with the PC's own before you answer yes. The frame cannot answer that question, so this has to be done once by hand.
+
+```
+sudo -u pocket -H ssh -F /home/pocket/.config/pocket/ssh_config pocket-pc state
+printf check | sudo -u pocket -H ssh -F /home/pocket/.config/pocket/ssh_config pocket-pc ask
+sudo -u pocket -H ssh -F /home/pocket/.config/pocket/ssh_config pocket-pc id
+```
+
+1. The first prints `{"version": 1}`.
+2. The second prints `ok`, **and** `pocket: check` reaches makiba's secretary. If it says `makiba send failed` or `makiba could not be run`, see "makiba's environment" above.
+3. The third is refused: `only ask and state are accepted`.
+
+Then send one wish with the keys of the device, from the home screen and from an app.
+
+## When a wish does not go
+
+The screen says what happened, and `journalctl -u makiba-pocket` on the device has what `ssh` said. A wish that was not sent is not kept: type it again. The screen does not change while it is being sent, which can take up to 30 seconds. The text may hold at most 500 characters, `[<app>] ` included.

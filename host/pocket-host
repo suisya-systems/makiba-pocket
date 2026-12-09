@@ -1,0 +1,90 @@
+#!/usr/bin/python3 -I
+"""What the device's SSH key may do on the PC: `ask` and `state`, nothing else.
+
+sshd runs this as the forced command of that key. Install a COPY by hand and
+never run it from a checkout; docs/ask.md says how. It is one file that uses the
+standard library only, so that the copy is the whole program.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unicodedata
+
+PREFIX = "pocket: "
+LIMIT = 500  # characters of the device's text
+MOST_BYTES = 4096
+REMOVED = {"Cc", "Cf", "Cs", "Zl", "Zp"}  # controls, formats, line separators
+
+REFUSED, BAD_TEXT, NOT_TAKEN = 2, 3, 4  # exit statuses; pocket/ask.py reads them
+
+
+def stop(status, why):
+    print(f"pocket-host: {why}", file=sys.stderr)
+    sys.exit(status)
+
+
+def makiba_env(environ):
+    """makiba finds its door by one of two variables, which sshd may not set."""
+    env = dict(environ)
+    runtime = f"/run/user/{os.getuid()}"
+    if not env.get("MAKIBA_DOOR") and not env.get("XDG_RUNTIME_DIR") and os.path.isdir(runtime):
+        env["XDG_RUNTIME_DIR"] = runtime
+    return env
+
+
+def ask():
+    data = sys.stdin.buffer.read(MOST_BYTES + 1)
+    if len(data) > MOST_BYTES:
+        stop(BAD_TEXT, "the text is too long")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        stop(BAD_TEXT, "the text is not UTF-8")
+    text = "".join(c for c in text if unicodedata.category(c) not in REMOVED)
+    if not text:
+        stop(BAD_TEXT, "the text is empty")
+    if len(text) > LIMIT:
+        stop(BAD_TEXT, "the text is too long")
+    makiba = shutil.which("makiba") or os.path.expanduser("~/.local/bin/makiba")
+    # PREFIX is added here, whatever the device sent: makiba takes a line of the
+    # person's without it as the person's own word. It also keeps the argument
+    # from being read as an option.
+    line = (PREFIX + text).encode("utf-8")
+    try:
+        status = subprocess.run(
+            [makiba, "send", "secretary", line],
+            env=makiba_env(os.environ),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=20,
+        ).returncode
+    except subprocess.TimeoutExpired:
+        stop(NOT_TAKEN, "makiba did not answer")
+    except OSError:
+        stop(NOT_TAKEN, "makiba could not be run")
+    if status:
+        stop(NOT_TAKEN, f"makiba send failed with status {status}")
+    print("ok")
+
+
+def state():
+    """What `state` reports: a dict, printed as one line of JSON. A reader skips
+    the keys it does not know. Only `version` for now; Issue #4 adds the rest."""
+    return {"version": 1}
+
+
+def main():
+    command = os.environ.get("SSH_ORIGINAL_COMMAND")
+    if command == "ask":
+        ask()
+    elif command == "state":
+        print(json.dumps(state()))
+    else:
+        stop(REFUSED, "only ask and state are accepted")
+
+
+if __name__ == "__main__":
+    main()
