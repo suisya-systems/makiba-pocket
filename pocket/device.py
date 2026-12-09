@@ -51,17 +51,18 @@ class Keyboard:
     plain, shifted = _keymap()
 
     def __init__(self):
-        self.held = set()
+        self.held = {}  # source of the events -> the shifts down on it
 
-    def feed(self, data):
+    def feed(self, data, source=None):
         keys = []
         for _, _, kind, code, value in EVENT.iter_unpack(data):
             if kind != EV_KEY:
                 continue
             if code in SHIFTS:
-                (self.held.add if value else self.held.discard)(code)
+                down = self.held.setdefault(source, set())
+                (down.add if value else down.discard)(code)
             elif value:  # 1 is a press, 2 a repeat
-                key = (self.shifted if self.held else self.plain).get(code)
+                key = (self.shifted if any(self.held.values()) else self.plain).get(code)
                 if key:
                     keys.append(key)
         return keys
@@ -167,12 +168,12 @@ def read_keys_from(fds, keyboard, timeout=0.1):
         if not data:  # end of file: the device is gone
             _drop(fds, fd, keyboard)
             continue
-        keys += keyboard.feed(data)
+        keys += keyboard.feed(data, fd)
     return keys
 
 
 def _drop(fds, fd, keyboard):
-    keyboard.held.clear()  # a Shift that was down on the lost device would stick
+    keyboard.held.pop(fd, None)  # a Shift that was down on the lost device would stick
     if fd in fds:
         fds.remove(fd)
     try:

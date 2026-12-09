@@ -18,3 +18,19 @@ def test_losing_a_keyboard_with_shift_down_does_not_stick_shift():
     assert device.read_keys_from(fds, keyboard) == ["a"]
     os.close(good_r)
     os.close(good_w)
+
+
+def test_losing_an_idle_keyboard_keeps_shift_held_on_another():
+    idle_r, idle_w = os.pipe()
+    shift_r, shift_w = os.pipe()
+    keyboard = device.Keyboard()
+    fds = [idle_r, shift_r]
+    os.write(shift_w, device.EVENT.pack(0, 0, device.EV_KEY, 42, 1))
+    device.read_keys_from(fds, keyboard)
+    os.close(idle_w)
+    device.read_keys_from(fds, keyboard)
+    assert fds == [shift_r]
+    os.write(shift_w, device.EVENT.pack(0, 0, device.EV_KEY, 30, 1))
+    assert device.read_keys_from(fds, keyboard) == ["A"]
+    os.close(shift_r)
+    os.close(shift_w)
