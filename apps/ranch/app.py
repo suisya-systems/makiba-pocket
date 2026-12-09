@@ -1,5 +1,6 @@
 """The ranch: each worker of makiba is a sheep. It shows the answer of pocket.wait,
-and the last line sent from the device (pocket.wish)."""
+and the last line sent from the device (pocket.wish). Enter answers one of the
+person's pending entries (pocket.answer)."""
 import math
 import time
 from functools import lru_cache
@@ -7,6 +8,8 @@ from functools import lru_cache
 from PIL import Image, ImageColor, ImageDraw
 
 from pocket import COLORS, SIZE, Page, font, wait, wish
+from pocket import answer as reply
+from pocket.frame import Trouble
 
 NAME = "まきば"
 ICON = [
@@ -171,9 +174,59 @@ def _asked(page, text, arrived):
     page.text((14, 39), text, 14, width=room)
 
 
-def draw(seen, asked=None):
-    """asked is what pocket.wish.read gave."""
-    page = Page(NAME, keys=[("Esc", "もどる"), ("Tab", "おねがい")])
+def _hints(answering):
+    keys = [("Esc", "もどる"), ("Tab", "おねがい")]
+    if answering is None:
+        return keys
+    card = answering.get("card")
+    if answering.get("sending") or answering.get("result") is not None:
+        return [("Esc", "もどる")]
+    if card is None:
+        return [("Enter", "こたえる"), *keys] if answering.get("ids") else keys
+    if card["stage"] == "pick":
+        return [("←→", "えらぶ"), ("Y/N", "はい/いいえ"), ("Esc", "もどる")]
+    return [("Enter", "おくる"), ("BS", "もどる")]
+
+
+def _card(page, answering):
+    """The answer card over the field."""
+    card, ids = answering.get("card"), answering.get("ids", [])
+    page.card((20, 42, 300, 138), edge="sun")
+    result = answering.get("result")
+    if answering.get("sending"):
+        page.text((160, 56), answering.get("line", ""), 18, "leaf", bold=True, align="center",
+                  width=256)
+        page.text((160, 92), "おくっています…", 16, "shade", align="center", width=256)
+        return
+    if result is not None:
+        page.text((160, 72), str(result), 16, "clay" if isinstance(result, Trouble) else "leaf",
+                  bold=True,
+                  align="center", width=256, lines=2)
+        return
+    number = ids[card["index"]]
+    if card["stage"] == "pick":
+        page.text((34, 50), f"こたえる #{number}", 22, "leaf", bold=True, width=180)
+        page.text((288, 54), f"{card['index'] + 1} / {len(ids)}", 14, "shade", align="right",
+                  width=70)
+        page.text((160, 98), "Y はい   N いいえ", 18, "ink", bold=True, align="center",
+                  width=256)
+        return
+    word = "はい" if card["yes"] else "いいえ"
+    page.text((34, 50), f"#{number} {word}", 20, "leaf", bold=True, width=250)
+    page.box((32, 86, 288, 122), "sand")
+    page.box((34, 88, 286, 120), "paper", 8)
+    face, text = font(16), card["note"]
+    while face.getlength(text) > 236:  # the end of a long note stays visible
+        text = text[1:]
+    if text:
+        page.text((42, 94), text, 16, width=240)
+    else:
+        page.text((42, 95), "メモ (なくてもよい)", 14, "shade")
+
+
+def draw(seen, asked=None, answering=None):
+    """asked is what pocket.wish.read gave; answering what App shows of an answer."""
+    page = Page(NAME, keys=_hints(answering))
     page.image.paste(field(), (0, SKY))
     if asked is not None:
         _asked(page, *asked)  # under the sheep and the confetti
@@ -205,6 +258,10 @@ def draw(seen, asked=None):
     if seen["note"]:
         page.card((50, 106, 270, 138))
         page.text((160, 111), seen["note"], 16, "ink", align="center", width=208)
+    if answering is not None and (answering.get("card") is not None
+                                  or answering.get("sending")
+                                  or answering.get("result") is not None):
+        _card(page, answering)
     return page.image
 
 
@@ -213,9 +270,59 @@ class App:
         self.words = []
         self.since = []
         self.party = None
+        self.card = None  # {"stage": "pick" or "note", "index", "yes", "note"}
+        self.line = ""  # of the answer in flight
 
     def key(self, key):
-        pass
+        if reply.sending():
+            return
+        if reply.result() is not None:  # seen: the next key puts it away
+            reply.forget()
+            return
+        ids = wait.asks()
+        if self.card is None:
+            if key == "enter" and ids:
+                self.card = {"stage": "pick", "index": 0, "yes": True, "note": ""}
+            return
+        if not ids:
+            self.card = None
+            return
+        card = self.card
+        card["index"] = min(card["index"], len(ids) - 1)
+        if card["stage"] == "pick":
+            if key == "left":
+                card["index"] = max(card["index"] - 1, 0)
+            elif key == "right":
+                card["index"] = min(card["index"] + 1, len(ids) - 1)
+            elif key in ("y", "Y", "n", "N"):
+                card.update(stage="note", yes=key in ("y", "Y"))
+            elif key == "backspace":
+                self.card = None
+        elif key == "enter":
+            number, note = ids[card["index"]], reply.note_of(card["note"])
+            self.line = reply.line(number, card["yes"], note)
+            if reply.start(number, card["yes"], note):
+                self.card = None
+        elif key == "backspace":
+            if card["note"]:
+                card["note"] = card["note"][:-1]
+            else:
+                card["stage"] = "pick"
+        elif len(key) == 1 and len(card["note"]) < reply.MOST:
+            card["note"] += key
+
+    def answering(self):
+        """What draw shows of an answer, or None when there is nothing to show."""
+        ids = wait.asks()
+        if self.card is not None and not ids:
+            self.card = None
+        if self.card is not None:
+            self.card["index"] = min(self.card["index"], len(ids) - 1)
+        shown = {"ids": ids, "card": self.card, "sending": reply.sending(),
+                 "result": reply.result(), "line": self.line}
+        if not ids and not shown["sending"] and shown["result"] is None:
+            return None
+        return shown
 
     def image(self):
         now = time.monotonic()
@@ -229,4 +336,5 @@ class App:
             self.words = words
             if age <= STALE and wait.landing(answer["landed"]):
                 self.party = now
-        return draw(scene(answer, age, self.since, self.party, now), wish.read())
+        return draw(scene(answer, age, self.since, self.party, now), wish.read(),
+                    self.answering())

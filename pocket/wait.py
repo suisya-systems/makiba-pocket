@@ -41,6 +41,20 @@ def parse(data):
     }
 
 
+def asks():
+    """The ids of the pending entries the device may answer, from the last answer:
+    [] when it has none (a host before `answer`) or they are not ids."""
+    try:
+        said = json.loads(path().read_bytes())["asks"]
+    except (OSError, KeyError, TypeError, ValueError, RecursionError):
+        return []
+    if not isinstance(said, list):
+        return []
+    if not all(type(one) is int and 0 < one < 10**18 for one in said):
+        return []
+    return sorted(set(said))
+
+
 def read():
     """The answer and its age in seconds; (None, None) without a good one."""
     source = path()

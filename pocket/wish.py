@@ -1,11 +1,12 @@
 """The last line sent from the device, and whether the PC acknowledged it.
 
-It is wish.json in the data folder of pocket.wait. pocket.ask writes it and the
-ranch reads it. A record is on the disk before save returns, so that the device
-may lose its power at any time after that.
+It is wish.json in the data folder of pocket.wait. pocket.ask and pocket.answer
+write it, from two threads, and the ranch reads it. A record is on the disk before
+save returns, so that the device may lose its power at any time after that.
 """
 import json
 import os
+import threading
 import traceback
 from pathlib import Path
 
@@ -13,6 +14,8 @@ from pocket import wait
 
 _held = None  # (path, record) of the last save, should the disk not take it
 _synced = set()  # data folders whose levels this process has synced
+_lock = threading.Lock()  # one save at a time: they share wish.part
+_marks = 0  # the saves of this process; the last one's number
 
 
 def _path():
@@ -44,8 +47,21 @@ def _make(folder):
     _synced.add(folder)
 
 
-def save(text, arrived):
-    """Keep the line. It never raises for a disk that fails: the send goes on."""
+def save(text, arrived, after=None):
+    """Keep the line, and return its mark. With after, the mark of an earlier save,
+    nothing is written unless that save is still the last one: a send's word must
+    not come over a newer line. It never raises for a disk that fails: the send
+    goes on."""
+    global _marks
+    with _lock:
+        if after is not None and after != _marks:
+            return None
+        _marks += 1
+        _write(text, arrived)
+        return _marks
+
+
+def _write(text, arrived):
     global _held
     record = {"text": text, "arrived": arrived}
     path = _path()

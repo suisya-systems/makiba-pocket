@@ -21,7 +21,7 @@ def command(config, verb):
 
 def send(text, app):
     """Frame's on_text. Returns what to show; ssh's own errors go to the journal."""
-    wish.save(text, False)  # for the ranch; before anything can end the send
+    mark = wish.save(text, False)  # for the ranch; before anything can end the send
     config = Path.home() / CONFIG
     if not config.is_file():
         return Trouble("未設定です (docs/ask.md)")
@@ -38,7 +38,7 @@ def send(text, app):
     except OSError:
         return Trouble("送れませんでした")
     if status == 0:
-        wish.save(text, True)  # pocket-host ends with 0 only once makiba has it
+        wish.save(text, True, after=mark)  # pocket-host ends with 0 only once makiba has it
         return "送りました"
     # 255 is ssh's own failure; 3 is pocket-host's refusal of the text.
     answers = {255: "PCにつながりません", 3: "送れません: 空か長すぎます"}
