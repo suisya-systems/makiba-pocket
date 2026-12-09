@@ -329,7 +329,7 @@ def test_state_finds_makiba_as_ask_does(world):
     assert world.host("state").returncode == 1
     program(world.pc / "home" / ".local" / "bin" / "makiba", MAKIBA)
     result = world.host("state")
-    assert json.loads(result.stdout) == {"waiting": 0, "landed": 0, "tasks": ["work"]}
+    assert json.loads(result.stdout) == {"waiting": 0, "landed": 0, "tasks": ["work"], "asks": []}
     runtime = f"/run/user/{os.getuid()}"
     seen = world.pc / "home" / "seen"
     assert seen.read_text() == (runtime if os.path.isdir(runtime) else "")
