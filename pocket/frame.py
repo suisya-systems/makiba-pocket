@@ -3,6 +3,7 @@
 A back end gives keys to Frame.key and shows Frame.image; see docs/apps.md.
 """
 import importlib.util
+import sys
 import traceback
 from pathlib import Path
 
@@ -106,6 +107,7 @@ class Frame:
             f"apps.{self.name}.app", self.apps / self.name / "app.py"
         )
         module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module  # dataclasses, for one, look it up there
         spec.loader.exec_module(module)
         return module.App()
 
