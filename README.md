@@ -16,6 +16,7 @@ The frame is built: a home screen that starts the apps in `apps/`. It has been t
 
 - It is public. No password, key, host name or private address is ever committed; they live on the device.
 - Apps are plain Python 3 for a 320 x 170 screen and a small keyboard. Logic is kept apart from drawing, so that it is tested without the device.
+- An existing test is changed only with the Edit tool, and only after the yes it needs, never by a script run through Bash.
 
 ## License
 
