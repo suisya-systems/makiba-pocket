@@ -504,6 +504,9 @@ def test_backspace_edits_the_note_and_goes_back(device):
 
 
 def test_without_asks_the_ranch_offers_no_answer(device, monkeypatch):
+    # The ranch draws by the clock: it is held, so that both pictures are of one moment.
+    monkeypatch.setattr(time, "monotonic", lambda: 100.0)
+    monkeypatch.setattr(time, "time", lambda: 0.0)  # and the answer never grows old
     say(device)
     frame = open_ranch()
     before = frame.image().tobytes()
