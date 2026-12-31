@@ -3,7 +3,9 @@
 docs/apps.md shows how an app uses it.
 """
 import math
+import struct
 from functools import lru_cache
+from itertools import groupby
 from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont
@@ -30,6 +32,9 @@ FINE = 4  # shapes are drawn this much larger and shrunk: smooth edges
 HINT_Y = 146  # the hint line and the hills are below this
 NEVER_FIRST = "、。，．・：；！？」』）］ーぁぃぅぇぉっゃゅょァィゥェォッャュョ,.!?)"
 _FONTS = Path(__file__).parent / "fonts"
+_UNIFONT = _FONTS / "unifont_jp.otf"
+# Variation selectors: they belong to the character before and are not drawn.
+_SELECTORS = ((0x180B, 0x180D), (0x180F, 0x180F), (0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
 
 
 def color(value):
@@ -39,9 +44,128 @@ def color(value):
 
 @lru_cache(maxsize=None)
 def font(size=16, bold=False):
-    """The Japanese font, M PLUS Rounded 1c."""
+    """The Japanese font, M PLUS Rounded 1c; what it lacks is drawn from Unifont."""
     weight = "Bold" if bold else "Medium"
-    return ImageFont.truetype(str(_FONTS / f"MPLUSRounded1c-{weight}.ttf"), size)
+    return _Font(_FONTS / f"MPLUSRounded1c-{weight}.ttf", size)
+
+
+@lru_cache(maxsize=None)
+def _glyphs(path):
+    """The code points that a font has a glyph for: its cmap of format 12."""
+    data = path.read_bytes()
+    tables = {data[at : at + 4]: struct.unpack_from(">I", data, at + 8)[0]
+              for at in range(12, 12 + 16 * struct.unpack_from(">H", data, 4)[0], 16)}
+    cmap = tables[b"cmap"]
+    for at in range(cmap + 4, cmap + 4 + 8 * struct.unpack_from(">H", data, cmap + 2)[0], 8):
+        sub = cmap + struct.unpack_from(">I", data, at + 4)[0]
+        if struct.unpack_from(">H", data, sub)[0] == 12:
+            found = set()
+            for group in range(struct.unpack_from(">I", data, sub + 12)[0]):
+                first, last = struct.unpack_from(">II", data, sub + 16 + 12 * group)
+                found.update(range(first, last + 1))
+            return frozenset(found)
+    raise ValueError(f"{path.name} has no cmap of format 12")
+
+
+def _borrowed(char, path):
+    """Whether Unifont is to draw a character that the font at path lacks."""
+    code = ord(char)
+    if code in _glyphs(path) or not char.isprintable():
+        return False
+    if any(first <= code <= last for first, last in _SELECTORS):
+        return False
+    return code in _glyphs(_UNIFONT)
+
+
+class _Font(ImageFont.FreeTypeFont):
+    """A font that draws from Unifont each character that it lacks itself. Text with
+    no such character goes to Pillow as it is."""
+
+    def __init__(self, path, size):
+        super().__init__(str(path), size)
+        self._file = path
+        self._own = ImageFont.truetype(str(path), size)
+        self._other = ImageFont.truetype(str(_UNIFONT), size)
+
+    def _pieces(self, text, direction):
+        """(font, text, x) for each run of one font, or None when Pillow is to have
+        the text as it is: this font has all of it, or it is not written left to right."""
+        if isinstance(text, bytes) or direction not in (None, "ltr"):
+            return None
+        if not any(_borrowed(char, self._file) for char in text):
+            return None
+        limit = getattr(ImageFont, "MAX_STRING_LENGTH", None)
+        if limit is not None and len(text) > limit:
+            raise ValueError("too many characters in string")
+        return [(self._other if other else self._own, "".join(run))
+                for other, run in groupby(text, lambda char: _borrowed(char, self._file))]
+
+    def _place(self, pieces, anchor, mode, direction, features, language, stroke_width):
+        """(font, text, x, y) of each run's baseline and the box around them all, seen
+        from the point that anchor names."""
+        x, runs, boxes = 0, [], []
+        for face, run in pieces:
+            left, top, right, bottom = face.getbbox(
+                run, mode, direction, features, language, stroke_width, "ls"
+            )
+            boxes.append((x + left, top, x + right, bottom))
+            runs.append((face, run, x))
+            x += face.getlength(run, mode, direction, features, language)
+        lefts, tops, rights, bottoms = zip(*boxes)
+        ascent, descent = self.getmetrics()
+        across = {"l": 0, "m": -x / 2, "r": -x}[anchor[0]]
+        down = {"a": ascent, "t": -min(tops), "m": (ascent - descent) / 2, "s": 0,
+                "b": -max(bottoms), "d": -descent}[anchor[1]]
+        box = (across + min(lefts), down + min(tops), across + max(rights), down + max(bottoms))
+        return [(face, run, across + at, down) for face, run, at in runs], box
+
+    def getlength(self, text, mode="", direction=None, features=None, language=None):
+        pieces = self._pieces(text, direction)
+        if pieces is None:
+            return super().getlength(text, mode, direction, features, language)
+        return sum(face.getlength(run, mode, direction, features, language)
+                   for face, run in pieces)
+
+    def getbbox(self, text, mode="", direction=None, features=None, language=None,
+                stroke_width=0, anchor=None):
+        pieces = self._pieces(text, direction)
+        if pieces is None:
+            return super().getbbox(
+                text, mode, direction, features, language, stroke_width, anchor
+            )
+        return self._place(
+            pieces, anchor or "la", mode, direction, features, language, stroke_width
+        )[1]
+
+    # Pillow's parameters in Pillow's order: some of its versions pass them by position.
+    def getmask2(self, text, mode="", direction=None, features=None, language=None,
+                 stroke_width=0, anchor=None, ink=0, start=None, *args, **kwargs):
+        pieces = self._pieces(text, direction)
+        if pieces is None:
+            return super().getmask2(text, mode, direction, features, language,
+                                    stroke_width, anchor, ink, start, *args, **kwargs)
+        runs, box = self._place(
+            pieces, anchor or "la", mode, direction, features, language, stroke_width
+        )
+        start = start or (0, 0)
+        left, top = math.floor(box[0]) - 1, math.floor(box[1]) - 1
+        size = math.ceil(box[2]) - left + 2, math.ceil(box[3]) - top + 2
+        most = Image.MAX_IMAGE_PIXELS
+        if most is not None and size[0] * size[1] > 2 * most:
+            raise Image.DecompressionBombError("the text is too large to draw")
+        mask = Image.new("L", size)
+        draw = ImageDraw.Draw(mask)
+        if mode == "1":
+            draw.fontmode = "1"
+        for face, run, x, y in runs:
+            draw.text((x - left + start[0], y - top + start[1]), run, 255, face, "ls",
+                      direction=direction, features=features, language=language,
+                      stroke_width=stroke_width, stroke_fill=255)
+        if mode == "RGBA":  # embedded_color: the colour is ink's, the shape the mask's
+            image = Image.new("RGBA", size, tuple(ink >> shift & 255 for shift in (0, 8, 16, 24)))
+            image.putalpha(mask)
+            mask = image
+        return mask.im, (left, top)
 
 
 def blank(color="cream"):
