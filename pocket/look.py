@@ -95,11 +95,11 @@ class _Font(ImageFont.FreeTypeFont):
         the text as it is: this font has all of it, or it is not written left to right."""
         if isinstance(text, bytes) or direction not in (None, "ltr"):
             return None
-        if not any(_borrowed(char, self._file) for char in text):
-            return None
-        limit = getattr(ImageFont, "MAX_STRING_LENGTH", None)
+        limit = getattr(ImageFont, "MAX_STRING_LENGTH", None)  # before the text is read
         if limit is not None and len(text) > limit:
             raise ValueError("too many characters in string")
+        if not any(_borrowed(char, self._file) for char in text):
+            return None
         chars = []
         for char in text:
             # A selector after a borrowed character would be drawn alone, as a box.
@@ -161,9 +161,7 @@ class _Font(ImageFont.FreeTypeFont):
         start = given.get("start") or (0, 0)
         left, top = math.floor(box[0]) - 1, math.floor(box[1]) - 1
         size = math.ceil(box[2]) - left + 2, math.ceil(box[3]) - top + 2
-        most = Image.MAX_IMAGE_PIXELS
-        if most is not None and size[0] * size[1] > 2 * most:
-            raise Image.DecompressionBombError("the text is too large to draw")
+        Image._decompression_bomb_check(size)  # as Pillow does for a text of its own
         mask = Image.new("L", size)
         draw = ImageDraw.Draw(mask)
         if mode == "1":
