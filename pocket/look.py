@@ -114,8 +114,9 @@ class _Font(ImageFont.FreeTypeFont):
         from the point that anchor names."""
         x, runs, boxes = 0, [], []
         for face, run in pieces:
+            # Without the stroke: the anchor must not move between outline and fill.
             left, top, right, bottom = face.getbbox(
-                run, mode, direction, features, language, stroke_width, "ls"
+                run, mode, direction, features, language, 0, "ls"
             )
             boxes.append((x + left, top, x + right, bottom))
             runs.append((face, run, x))
@@ -125,7 +126,8 @@ class _Font(ImageFont.FreeTypeFont):
         across = {"l": 0, "m": -x / 2, "r": -x}[anchor[0]]
         down = {"a": ascent, "t": -min(tops), "m": (ascent - descent) / 2, "s": 0,
                 "b": -max(bottoms), "d": -descent}[anchor[1]]
-        box = (across + min(lefts), down + min(tops), across + max(rights), down + max(bottoms))
+        box = (across + min(lefts) - stroke_width, down + min(tops) - stroke_width,
+               across + max(rights) + stroke_width, down + max(bottoms) + stroke_width)
         return [(face, run, across + at, down) for face, run, at in runs], box
 
     def getlength(self, text, mode="", direction=None, features=None, language=None):
