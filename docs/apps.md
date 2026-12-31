@@ -32,7 +32,7 @@ class App:
 - `App()` is made when the app is started from the home screen, and dropped when it is left.
 - `key(key)` gets a string: one printable character (`"a"`, `"A"`, `" "`), or `"up"`, `"down"`, `"left"`, `"right"`, `"enter"` or `"backspace"`.
 - `image()` is called after the keys and about ten times a second, so an app that shows the time needs nothing more. Both calls must return quickly: the frame waits for them.
-- An app never opens the screen or the keyboard. It uses Python 3, Pillow and what `pocket` exports: `Page`, `COLORS`, `SIZE`, `blank(color)` and `font(size, bold=False)`.
+- An app never opens the screen or the keyboard. It uses Python 3, Pillow and what `pocket` exports: `Page`, `COLORS`, `SIZE`, `blank(color)` and `font(size, bold=False)`. A character that the font lacks, such as a rare kanji in a name, is drawn from GNU Unifont.
 - An app that raises an error is ended, and the home screen says so.
 
 ## The name and the icon
