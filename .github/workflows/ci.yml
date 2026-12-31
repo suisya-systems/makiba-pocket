@@ -17,3 +17,9 @@ jobs:
           python-version: "3.11"
       - run: python3 -m pip install pytest==9.1.1 pillow
       - run: python3 -m pytest -q tests
+      # Debian Bookworm's Pillow, which the device takes (docs/device.md).
+      - run: python3 -m pip install pillow==9.4.0
+        id: bookworm
+        if: ${{ !cancelled() }}
+      - run: python3 -m pytest -q tests
+        if: ${{ !cancelled() && steps.bookworm.outcome == 'success' }}

@@ -1,6 +1,7 @@
 """A character that M PLUS Rounded 1c has no glyph for is drawn from Unifont."""
 from pathlib import Path
 
+import PIL
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
@@ -61,7 +62,13 @@ def test_only_the_character_that_is_lacking_changes(bold, weight):
     round_font = plain(f"MPLUSRounded1c-{weight}.ttf", 20)
     text = "渡辺さん Abc 1,280…\u180b\ufe0f\U000e0100"
     assert drawn([(text, face, 0)]) == drawn([(text, round_font, 0)])
-    assert face.getlength(b"Abc") == round_font.getlength(b"Abc")
+    # Bytes go to Pillow as they are, and Pillow 9.4.0 takes none.
+    if PIL.__version__ == "9.4.0":
+        for one in (face, round_font):
+            with pytest.raises(TypeError, match="expected string"):
+                one.getlength(b"Abc")
+    else:
+        assert face.getlength(b"Abc") == round_font.getlength(b"Abc")
 
 
 @pytest.mark.parametrize("align, part", [("left", 0), ("center", 0.5), ("right", 1)])
