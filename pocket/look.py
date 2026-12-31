@@ -6,6 +6,7 @@ import math
 import struct
 from functools import lru_cache
 from itertools import groupby
+from operator import itemgetter
 from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont
@@ -67,12 +68,14 @@ def _glyphs(path):
     raise ValueError(f"{path.name} has no cmap of format 12")
 
 
+def _selector(char):
+    return any(first <= ord(char) <= last for first, last in _SELECTORS)
+
+
 def _borrowed(char, path):
     """Whether Unifont is to draw a character that the font at path lacks."""
     code = ord(char)
-    if code in _glyphs(path) or not char.isprintable():
-        return False
-    if any(first <= code <= last for first, last in _SELECTORS):
+    if code in _glyphs(path) or not char.isprintable() or _selector(char):
         return False
     return code in _glyphs(_UNIFONT)
 
@@ -97,8 +100,14 @@ class _Font(ImageFont.FreeTypeFont):
         limit = getattr(ImageFont, "MAX_STRING_LENGTH", None)
         if limit is not None and len(text) > limit:
             raise ValueError("too many characters in string")
-        return [(self._other if other else self._own, "".join(run))
-                for other, run in groupby(text, lambda char: _borrowed(char, self._file))]
+        chars = []
+        for char in text:
+            # A selector after a borrowed character would be drawn alone, as a box.
+            if chars and chars[-1][1] and _selector(char):
+                continue
+            chars.append((char, _borrowed(char, self._file)))
+        return [(self._other if other else self._own, "".join(char for char, _ in run))
+                for other, run in groupby(chars, itemgetter(1))]
 
     def _place(self, pieces, anchor, mode, direction, features, language, stroke_width):
         """(font, text, x, y) of each run's baseline and the box around them all, seen
@@ -137,17 +146,19 @@ class _Font(ImageFont.FreeTypeFont):
             pieces, anchor or "la", mode, direction, features, language, stroke_width
         )[1]
 
-    # Pillow's parameters in Pillow's order: some of its versions pass them by position.
-    def getmask2(self, text, mode="", direction=None, features=None, language=None,
-                 stroke_width=0, anchor=None, ink=0, start=None, *args, **kwargs):
+    def getmask2(self, text, mode="", *args, **kwargs):
+        # Pillow's versions differ in what follows mode, so it goes to super() just as
+        # it came. Those that pass it by position use this order; 9.4 uses names.
+        names = ("direction", "features", "language", "stroke_width", "anchor", "ink", "start")
+        given = {**dict(zip(names, args)), **kwargs}
+        direction, features, language = map(given.get, names[:3])
         pieces = self._pieces(text, direction)
         if pieces is None:
-            return super().getmask2(text, mode, direction, features, language,
-                                    stroke_width, anchor, ink, start, *args, **kwargs)
-        runs, box = self._place(
-            pieces, anchor or "la", mode, direction, features, language, stroke_width
-        )
-        start = start or (0, 0)
+            return super().getmask2(text, mode, *args, **kwargs)
+        stroke_width, ink = given.get("stroke_width", 0), given.get("ink", 0)
+        runs, box = self._place(pieces, given.get("anchor") or "la", mode, direction,
+                                features, language, stroke_width)
+        start = given.get("start") or (0, 0)
         left, top = math.floor(box[0]) - 1, math.floor(box[1]) - 1
         size = math.ceil(box[2]) - left + 2, math.ceil(box[3]) - top + 2
         most = Image.MAX_IMAGE_PIXELS
